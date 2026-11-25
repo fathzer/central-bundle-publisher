@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Déploiement sync4j</title>
+<style>
+	:root { color-scheme: light dark; }
+	body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+	table { border-collapse: collapse; width: 100%; }
+	th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #8886; }
+	tr.disabled { color: GrayText; }
+	button { padding: .4rem 1rem; margin-right: .5rem; }
+	pre { background: #8882; padding: .6rem; height: 24rem; overflow: auto; font-size: .8rem; }
+	#error { color: #d33; }
+</style>
+</head>
+<body>
+<h1>Déploiement sync4j</h1>
+<table>
+	<thead><tr><th></th><th>Artifact</th><th>Version locale</th><th>Dernière publiée</th><th>Central</th><th>Git</th></tr></thead>
+	<tbody id="projects"><tr><td colspan="6">Chargement…</td></tr></tbody>
+</table>
+<p>
+	<button id="build">Construire</button>
+	<button id="refresh">Rafraîchir</button>
+</p>
+<p>
+	<button id="publish" disabled>Envoyer à Central</button>
+	<label><input type="checkbox" id="automatic"> publier automatiquement (sans validation dans le Portal)</label>
+</p>
+<p id="ready"></p>
+<p id="deployment" hidden>
+	<button id="check">Voir l'état du déploiement</button> <code id="status"></code>
+</p>
+<p id="error"></p>
+<pre id="log"></pre>
+<script>
+const token = new URLSearchParams(location.search).get('token');
+const $ = id => document.getElementById(id);
+let state = {busy: false, ready: []};
+
+async function call(path, form) {
+	const options = {headers: {'X-Token': token}};
+	if (form) {
+		options.method = 'POST';
+		options.body = new URLSearchParams(form);
+	}
+	const response = await fetch(path, options);
+	if (!response.ok) throw new Error(await response.text());
+	return response.json();
+}
+
+async function attempt(action) {
+	$('error').textContent = '';
+	try {
+		await action();
+	} catch (e) {
+		$('error').textContent = e.message;
+	}
+}
+
+function cell(row, content) {
+	const td = row.insertCell();
+	td.append(content);
+}
+
+async function loadProjects() {
+	const checked = new Set([...document.querySelectorAll('#projects input:checked')].map(i => i.value));
+	const projects = await call('/api/projects');
+	$('projects').replaceChildren();
+	for (const p of projects) {
+		const row = $('projects').insertRow();
+		const box = document.createElement('input');
+		box.type = 'checkbox';
+		box.value = p.id;
+		box.id = 'p-' + p.id;
+		box.disabled = p.published === true || p.version.endsWith('-SNAPSHOT');
+		box.checked = !box.disabled && checked.has(p.id);
+		if (box.disabled) {
+			row.className = 'disabled';
+			row.title = p.published === true ? 'Cette version est déjà publiée : changez la version pour la publier'
+				: 'Une version SNAPSHOT ne peut pas être publiée dans un bundle';
+		}
+		const label = document.createElement('label');
+		label.htmlFor = box.id;
+		label.textContent = p.artifact;
+		cell(row, box);
+		cell(row, label);
+		cell(row, p.version);
+		cell(row, p.latest === null ? 'inconnue' : p.latest || 'aucune');
+		cell(row, p.published === true ? 'déjà publié' : p.published === false ? 'à publier' : 'inconnu');
+		cell(row, p.git);
+	}
+}
+
+async function poll() {
+	try {
+		const wasBusy = state.busy;
+		state = await call('/api/state');
+		const log = $('log');
+		if (log.textContent !== state.log) {
+			const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+			log.textContent = state.log;
+			if (atBottom) log.scrollTop = log.scrollHeight;
+		}
+		$('build').disabled = state.busy;
+		$('publish').disabled = state.busy || state.ready.length === 0;
+		$('ready').textContent = state.ready.length ? 'Prêt à envoyer : ' + state.ready.join(', ') : '';
+		$('deployment').hidden = !state.deploymentId;
+		if (wasBusy && !state.busy) await loadProjects();
+	} catch (e) {
+		$('error').textContent = 'Serveur injoignable : ' + e.message;
+	}
+	setTimeout(poll, 1000);
+}
+
+$('build').onclick = () => attempt(async () => {
+	const ids = [...document.querySelectorAll('#projects input:checked')].map(i => i.value);
+	$('status').textContent = '';
+	await call('/api/build', {projects: ids.join(',')});
+});
+$('publish').onclick = () => attempt(async () => {
+	const automatic = $('automatic').checked;
+	const warning = automatic ? '\n\nPublication automatique : elle sera IRRÉVERSIBLE.' : '';
+	if (confirm('Envoyer à Central en un seul déploiement :\n' + state.ready.join('\n') + warning)) {
+		await call('/api/publish', {automatic});
+	}
+});
+$('check').onclick = () => attempt(async () => {
+	$('status').textContent = (await call('/api/status', {})).status;
+});
+$('refresh').onclick = () => attempt(loadProjects);
+
+attempt(loadProjects);
+poll();
+</script>
+</body>
+</html>
