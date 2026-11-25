@@ -37,7 +37,7 @@ class BundlesTest {
 		final Path unexpected = directory("unexpected", "g/a/1/a-1.pom", "g/a/1/a-1.pom.asc", "g/a/0/a-0.pom");
 		final Path target = dir.resolve("bundle.zip");
 		for (Path directory : List.of(missing, unsigned, unexpected)) {
-			assertThrows(IOException.class, () -> Bundles.create(List.of(project("a")), List.of(directory), target));
+			assertThrows(UserException.class, () -> Bundles.create(List.of(project("a")), List.of(directory), target));
 			assertFalse(Files.exists(target));
 		}
 	}

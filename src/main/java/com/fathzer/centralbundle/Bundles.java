@@ -43,14 +43,14 @@ final class Bundles {
 		}
 		final String pom = p.repositoryPath() + p.artifactId() + "-" + p.version() + ".pom";
 		if (!files.containsKey(pom)) {
-			throw new IOException(p.id() + " : " + pom + " n'a pas été produit");
+			throw new UserException("error.bundle.missing", p.id(), pom);
 		}
 		for (String name : files.keySet()) {
 			if (!name.startsWith(p.repositoryPath())) {
-				throw new IOException(p.id() + " : fichier inattendu : " + name);
+				throw new UserException("error.bundle.unexpected", p.id(), name);
 			}
 			if (name.matches(".*\\.(pom|jar)") && !files.containsKey(name + ".asc")) {
-				throw new IOException(p.id() + " : signature GPG absente pour " + name);
+				throw new UserException("error.bundle.unsigned", p.id(), name);
 			}
 		}
 		for (Map.Entry<String, Path> file : files.entrySet()) {

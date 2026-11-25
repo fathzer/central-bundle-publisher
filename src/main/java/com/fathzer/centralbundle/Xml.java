@@ -30,7 +30,7 @@ final class Xml {
 			factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
 			return factory.newDocumentBuilder().parse(in).getDocumentElement();
 		} catch (ParserConfigurationException | SAXException e) {
-			throw new IOException("XML invalide : " + e.getMessage(), e);
+			throw new UserException("error.xml", e.getMessage());
 		}
 	}
 

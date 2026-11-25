@@ -39,7 +39,7 @@ class Publisher {
 	}
 
 	/** Describes the projects of a configuration. A project that can't be read is reported with an error. */
-	List<Object> describe(Config config) {
+	List<Object> describe(Config config, Messages messages) {
 		final Central central = new Central(config);
 		return config.projects().parallelStream().<Object>map(dir -> {
 			final Map<String, Object> result = new LinkedHashMap<>();
@@ -50,7 +50,9 @@ class Publisher {
 				result.put("version", p.version());
 				result.put("published", central.isPublished(p));
 				result.put("latest", central.latestPublished(p));
-				result.put("git", gitState(dir));
+				result.put("git", gitState(dir, messages));
+			} catch (UserException e) {
+				result.put("error", e.getMessage(messages));
 			} catch (IOException e) {
 				result.put("error", e.toString());
 			}
@@ -79,7 +81,7 @@ class Publisher {
 	 * @param config The configuration
 	 * @param ids The ids (directories) of the projects to publish
 	 */
-	synchronized void startBuild(Config config, List<String> ids) throws IOException {
+	synchronized void startBuild(Config config, List<String> ids, Messages messages) throws IOException {
 		checkIdle();
 		final List<Project> selected = new ArrayList<>();
 		for (Path dir : config.projects()) {
@@ -88,24 +90,24 @@ class Publisher {
 			}
 		}
 		if (selected.isEmpty()) {
-			throw new IllegalArgumentException("Aucun projet sélectionné");
+			throw new UserException("error.noProject");
 		}
 		final Path directory = config.path("bundle.dir");
 		final Path target = (directory != null ? directory : cache.resolve(config.name())).resolve("bundle.zip");
 		ready = null;
 		deploymentId = null;
-		launch(() -> build(config, Project.sort(selected), target));
+		launch(messages, () -> build(config, Project.sort(selected), target, messages));
 	}
 
-	synchronized void startPublish(boolean automatic) {
+	synchronized void startPublish(boolean automatic, Messages messages) {
 		checkIdle();
 		if (ready == null) {
-			throw new IllegalStateException("Aucun bundle prêt : construisez-le d'abord");
+			throw new UserException("error.noBundle");
 		}
 		final Bundle bundle = ready;
 		// A bundle can only be sent once. After a failure, check the portal and build again.
 		ready = null;
-		launch(() -> publish(bundle, automatic));
+		launch(messages, () -> publish(bundle, automatic, messages));
 	}
 
 	String deploymentStatus() throws IOException, InterruptedException {
@@ -116,20 +118,20 @@ class Publisher {
 			id = deploymentId;
 		}
 		if (id == null) {
-			throw new IllegalStateException("Aucun déploiement envoyé");
+			throw new UserException("error.noDeployment");
 		}
 		return new Central(config).status(id);
 	}
 
-	private void build(Config config, List<Project> projects, Path target) throws IOException, InterruptedException {
+	private void build(Config config, List<Project> projects, Path target, Messages messages) throws IOException, InterruptedException {
 		final Central central = new Central(config);
 		Files.deleteIfExists(target);
 		for (Project p : projects) {
 			if (p.isSnapshot()) {
-				throw new IllegalStateException(p.id() + " est en version SNAPSHOT : elle ne peut pas être publiée dans un bundle");
+				throw new UserException("error.snapshot", p.id());
 			}
 			if (Boolean.TRUE.equals(central.isPublished(p))) {
-				throw new IllegalStateException(p.id() + " " + p.version() + " est déjà publié sur Central");
+				throw new UserException("error.published", p.id(), p.version());
 			}
 		}
 		final List<Path> directories = new ArrayList<>();
@@ -142,7 +144,7 @@ class Publisher {
 			ready = new Bundle(config, target, components);
 		}
 		log("");
-		log("Bundle prêt : " + target + " (" + String.join(", ", components) + ")");
+		log(messages.get("log.ready", target, String.join(", ", components)));
 	}
 
 	/** Builds a project.
@@ -178,39 +180,39 @@ class Publisher {
 		}
 		final int code = process.waitFor();
 		if (code != 0) {
-			throw new IllegalStateException("La construction de " + p.id() + " a échoué (code " + code + ")");
+			throw new UserException("error.build", p.id(), code);
 		}
 		return staging;
 	}
 
-	private void publish(Bundle bundle, boolean automatic) throws IOException, InterruptedException {
+	private void publish(Bundle bundle, boolean automatic, Messages messages) throws IOException, InterruptedException {
 		final Central central = new Central(bundle.config());
 		final String name = String.join(", ", bundle.components());
-		log("Envoi de " + name + " à " + central.portalUrl());
+		log(messages.get("log.upload", name, central.portalUrl()));
 		final String id = central.upload(bundle.file(), name, automatic);
 		synchronized (this) {
 			deploymentConfig = bundle.config();
 			deploymentId = id;
 		}
-		log("Déploiement créé : " + id);
-		log(automatic ? "Il sera publié automatiquement s'il est valide."
-				: "Validez la publication sur " + central.portalUrl() + "/publishing/deployments");
+		log(messages.get("log.deployment", id));
+		log(automatic ? messages.get("log.automatic")
+				: messages.get("log.validate", central.portalUrl() + "/publishing/deployments"));
 	}
 
-	private static String gitState(Path dir) {
+	private static String gitState(Path dir, Messages messages) {
 		try {
 			final Process process = new ProcessBuilder("git", "status", "--porcelain", "--branch").directory(dir.toFile()).start();
 			final List<String> lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
 			if (process.waitFor() != 0 || lines.isEmpty()) {
-				return "pas un dépôt git";
+				return messages.get("git.none");
 			}
 			final String branch = lines.get(0).substring(3).split("\\.\\.\\.")[0];
-			return lines.size() == 1 ? branch : branch + " (modifications non commitées)";
+			return lines.size() == 1 ? branch : messages.get("git.modified", branch);
 		} catch (IOException e) {
-			return "git indisponible";
+			return messages.get("git.unavailable");
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			return "git indisponible";
+			return messages.get("git.unavailable");
 		}
 	}
 
@@ -223,7 +225,7 @@ class Publisher {
 		}
 	}
 
-	private void launch(Job job) {
+	private void launch(Messages messages, Job job) {
 		busy = true;
 		synchronized (log) {
 			log.clear();
@@ -233,9 +235,11 @@ class Publisher {
 				job.run();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				log("ERREUR : interrompu");
+				log(messages.get("log.error", messages.get("log.interrupted")));
+			} catch (UserException e) {
+				log(messages.get("log.error", e.getMessage(messages)));
 			} catch (IOException | RuntimeException e) {
-				log("ERREUR : " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+				log(messages.get("log.error", e.getMessage() == null ? e.toString() : e.getMessage()));
 			} finally {
 				synchronized (this) {
 					busy = false;
@@ -246,7 +250,7 @@ class Publisher {
 
 	private void checkIdle() {
 		if (busy) {
-			throw new IllegalStateException("Une opération est déjà en cours");
+			throw new UserException("error.busy");
 		}
 	}
 }

@@ -47,7 +47,6 @@ It's a single executable jar with a local web page.
 **Other**
 
 - A deployment is a whole: if one component fails the validation, nothing is published.
-- The user interface is in French only.
 - Only tested on Linux.
 
 ## Install and run
@@ -71,7 +70,7 @@ jbang app install --name bundle-publisher com.fathzer:central-bundle-publisher:0
 ```
 
 The page opens in the browser. Its URL, printed in the console, contains the access token.
-Launching the application again while it is running just reopens its page. Use the **Quitter** button to stop it.
+Launching the application again while it is running just reopens its page. Use the **Quit** button to stop it.
 
 | Option | Effect |
 |---|---|
@@ -90,11 +89,15 @@ The jar is `target/central-bundle-publisher.jar`.
 ## Usage
 
 1. Choose or create a configuration.
-2. Select the projects to publish and click **Construire**. Each one is built with `mvn clean install`,
+2. Select the projects to publish and click **Build**. Each one is built with `mvn clean install`,
    in dependency order, and its signed artifacts are copied to a local directory with `maven-deploy-plugin`.
    The Maven `deploy` phase is never run, so nothing is uploaded. The directories are then zipped into one bundle.
-3. Click **Envoyer à Central**. The merged bundle is uploaded in one request.
+3. Click **Send to Central**. The merged bundle is uploaded in one request.
    Unless automatic publishing is checked, validate the deployment in the [Central Portal](https://central.sonatype.com/publishing/deployments).
+
+The page is available in English and French. It follows the language of the browser, and can be changed at the top of it.
+To add a language, add a `messages_xx.properties` file next to
+[messages.properties](src/main/resources/com/fathzer/centralbundle/messages.properties) and an option in the page.
 
 ## Configurations
 

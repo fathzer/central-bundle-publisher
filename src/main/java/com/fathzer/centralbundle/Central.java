@@ -45,7 +45,7 @@ class Central {
 				final Element versioning = Xml.child(Xml.parse(body), "versioning");
 				return versioning == null ? null : Xml.text(versioning, "release");
 			}
-		} catch (IOException e) {
+		} catch (IOException | UserException e) {
 			return null;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -90,7 +90,7 @@ class Central {
 				.build();
 		final HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 		if (response.statusCode() != 201) {
-			throw new IllegalStateException("Envoi refusé (HTTP " + response.statusCode() + ") : " + response.body());
+			throw new UserException("error.upload", response.statusCode(), response.body());
 		}
 		return response.body().trim();
 	}
@@ -101,7 +101,7 @@ class Central {
 				.header("Authorization", MavenSettings.authorization(config)).POST(HttpRequest.BodyPublishers.noBody()).build();
 		final HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 		if (response.statusCode() != 200) {
-			throw new IllegalStateException("HTTP " + response.statusCode() + " : " + response.body());
+			throw new UserException("error.status", response.statusCode(), response.body());
 		}
 		return response.body();
 	}

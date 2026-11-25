@@ -39,7 +39,7 @@ public final class Main {
 		if (imported != null) {
 			try {
 				System.out.println("Imported configuration: " + store.importFile(imported));
-			} catch (IllegalArgumentException e) {
+			} catch (UserException e) {
 				System.out.println(e.getMessage());
 			}
 		}

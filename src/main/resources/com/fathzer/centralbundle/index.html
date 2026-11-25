@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Central Bundle Publisher</title>
@@ -23,53 +23,57 @@
 <body>
 <header>
 	<h1 id="title">Central Bundle Publisher</h1>
-	<label>Configuration <select id="config"></select></label>
-	<button id="new">Nouvelle</button>
-	<button id="edit">Modifier</button>
-	<button id="delete">Supprimer</button>
-	<button id="quit">Quitter</button>
+	<label><span data-i18n="ui.configuration"></span> <select id="config"></select></label>
+	<button id="new" data-i18n="ui.new"></button>
+	<button id="edit" data-i18n="ui.edit"></button>
+	<button id="delete" data-i18n="ui.delete"></button>
+	<button id="quit" data-i18n="ui.quit"></button>
+	<select id="language" data-i18n-label="ui.language">
+		<option value="en">English</option>
+		<option value="fr">Français</option>
+	</select>
 </header>
 <p id="error"></p>
 
 <form id="editor" hidden>
 	<fieldset>
 		<legend id="legend"></legend>
-		<label for="name">Nom</label>
+		<label for="name" data-i18n="ui.name"></label>
 		<span><input id="name" name="name" required size="40"></span>
-		<label for="f-title">Titre</label>
-		<span><input id="f-title" name="title" size="60"><small>Le nom de la configuration par défaut</small></span>
-		<label for="base">Dossier de base</label>
-		<span><input id="base" name="base.dir" size="60" placeholder="~/git"><small>Les chemins relatifs partent de ce dossier. Vide : ~/git</small></span>
-		<label for="list">Projets</label>
-		<span><textarea id="list" name="projects" rows="8" cols="60" required></textarea><small>Un dossier de projet Maven par ligne</small></span>
+		<label for="f-title" data-i18n="ui.title"></label>
+		<span><input id="f-title" name="title" size="60"><small data-i18n="ui.title.help"></small></span>
+		<label for="base" data-i18n="ui.base"></label>
+		<span><input id="base" name="base.dir" size="60" placeholder="~/git"><small data-i18n="ui.base.help"></small></span>
+		<label for="list" data-i18n="ui.projects"></label>
+		<span><textarea id="list" name="projects" rows="8" cols="60" required></textarea><small data-i18n="ui.projects.help"></small></span>
 		<label for="settings">settings.xml</label>
-		<span><input id="settings" name="settings" size="60" placeholder="~/.m2/settings.xml"><small>Vide : celui de l'utilisateur</small></span>
-		<label for="server">Serveur</label>
-		<span><select id="server" name="server.id"></select><small>Le serveur qui contient le token du Central Portal</small></span>
-		<label for="bundle">Dossier du bundle</label>
-		<span><input id="bundle" name="bundle.dir" size="60"><small>Vide : le cache de l'application</small></span>
-		<label for="args">Options Maven</label>
+		<span><input id="settings" name="settings" size="60" placeholder="~/.m2/settings.xml"><small data-i18n="ui.settings.help"></small></span>
+		<label for="server" data-i18n="ui.server"></label>
+		<span><select id="server" name="server.id"></select><small data-i18n="ui.server.help"></small></span>
+		<label for="bundle" data-i18n="ui.bundleDir"></label>
+		<span><input id="bundle" name="bundle.dir" size="60"><small data-i18n="ui.bundleDir.help"></small></span>
+		<label for="args" data-i18n="ui.mavenArgs"></label>
 		<span><input id="args" name="mvn.args" size="60"></span>
-		<div><button>Enregistrer</button> <button type="button" id="cancel">Annuler</button></div>
+		<div><button data-i18n="ui.save"></button> <button type="button" id="cancel" data-i18n="ui.cancel"></button></div>
 	</fieldset>
 </form>
 
 <main id="main">
 	<table>
-		<thead><tr><th></th><th>Artifact</th><th>Version locale</th><th>Dernière publiée</th><th>Central</th><th>Git</th></tr></thead>
+		<thead><tr><th></th><th>Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th></tr></thead>
 		<tbody id="projects"></tbody>
 	</table>
 	<p>
-		<button id="build">Construire</button>
-		<button id="refresh">Rafraîchir</button>
+		<button id="build" data-i18n="ui.build"></button>
+		<button id="refresh" data-i18n="ui.refresh"></button>
 	</p>
 	<p>
-		<button id="publish" disabled>Envoyer à Central</button>
-		<label><input type="checkbox" id="automatic"> publier automatiquement (sans validation dans le Portal)</label>
+		<button id="publish" data-i18n="ui.publish" disabled></button>
+		<label><input type="checkbox" id="automatic"> <span data-i18n="ui.automatic"></span></label>
 	</p>
 	<p id="ready"></p>
 	<p id="deployment" hidden>
-		<button id="check">Voir l'état du déploiement</button> <code id="status"></code>
+		<button id="check" data-i18n="ui.status"></button> <code id="status"></code>
 	</p>
 	<pre id="log"></pre>
 </main>
@@ -80,9 +84,24 @@ let state = {busy: false, ready: []};
 let editedName = null; // The name of the configuration being edited, null for a new one
 let loading = 0; // Used to ignore the answers of obsolete project requests
 let stopped = false;
+let messages = {};
+// The chosen language, or the one of the browser. English is used for the unsupported ones.
+const language = stored('language') ?? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
+
+function text(key, ...args) {
+	return args.reduce((result, arg, i) => result.replaceAll('{' + i + '}', () => arg), messages[key] ?? key);
+}
+
+async function translate() {
+	messages = await call('/api/messages');
+	document.documentElement.lang = language;
+	$('language').value = language;
+	for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = text(e.dataset.i18n);
+	for (const e of document.querySelectorAll('[data-i18n-label]')) e.ariaLabel = e.title = text(e.dataset.i18nLabel);
+}
 
 async function call(path, form) {
-	const options = {headers: {'X-Token': token}};
+	const options = {headers: {'X-Token': token, 'X-Lang': language}};
 	if (form) {
 		options.method = 'POST';
 		options.body = new URLSearchParams(form);
@@ -103,18 +122,18 @@ async function attempt(action) {
 
 const query = params => new URLSearchParams(params).toString();
 
-function remember(name) {
-	try { localStorage.setItem('config', name); } catch (e) { /* Not essential */ }
+function store(key, value) {
+	try { localStorage.setItem(key, value); } catch (e) { /* Not essential */ }
 }
 
-function remembered() {
-	try { return localStorage.getItem('config'); } catch (e) { return null; }
+function stored(key) {
+	try { return localStorage.getItem(key); } catch (e) { return null; }
 }
 
 async function loadConfigs(selected) {
 	const names = await call('/api/configs');
 	$('config').replaceChildren(...names.map(n => new Option(n, n)));
-	const wanted = selected ?? remembered();
+	const wanted = selected ?? stored('config');
 	if (names.includes(wanted)) $('config').value = wanted;
 	$('edit').disabled = $('delete').disabled = names.length === 0;
 	if (names.length === 0) {
@@ -126,7 +145,7 @@ async function loadConfigs(selected) {
 
 async function selectConfig() {
 	const name = $('config').value;
-	remember(name);
+	store('config', name);
 	closeEditor();
 	loading++;
 	$('projects').replaceChildren();
@@ -147,7 +166,7 @@ async function loadProjects() {
 	if (!name) return;
 	const request = ++loading;
 	const checked = new Set([...document.querySelectorAll('#projects input:checked')].map(i => i.value));
-	if (!$('projects').querySelector('input')) message('Chargement…');
+	if (!$('projects').querySelector('input')) message(text('ui.loading'));
 	let projects;
 	try {
 		projects = await call('/api/projects?' + query({config: name}));
@@ -179,8 +198,7 @@ function addProject(p, index, checked) {
 		return;
 	}
 	if (box.disabled) {
-		row.title = p.published === true ? 'Cette version est déjà publiée : changez la version pour la publier'
-			: 'Une version SNAPSHOT ne peut pas être publiée dans un bundle';
+		row.title = text(p.published === true ? 'ui.disabled.published' : 'ui.disabled.snapshot');
 	}
 	const label = document.createElement('label');
 	label.htmlFor = box.id;
@@ -188,16 +206,16 @@ function addProject(p, index, checked) {
 	label.title = p.id;
 	cell(label);
 	cell(p.version);
-	cell(p.latest === null ? 'inconnue' : p.latest || 'aucune');
-	cell(p.published === true ? 'déjà publié' : p.published === false ? 'à publier' : 'inconnu');
+	cell(p.latest === null ? text('ui.latest.unknown') : p.latest || text('ui.latest.none'));
+	cell(text(p.published === true ? 'ui.published' : p.published === false ? 'ui.toPublish' : 'ui.unknown'));
 	cell(p.git);
 }
 
 async function loadServers(selected) {
 	const ids = await call('/api/servers?' + query({settings: $('settings').value, baseDir: $('base').value}));
 	const options = ids.map(id => new Option(id, id));
-	if (selected && !ids.includes(selected)) options.push(new Option(selected + ' (introuvable)', selected));
-	if (ids.length !== 1) options.unshift(new Option('— choisir —', ''));
+	if (selected && !ids.includes(selected)) options.push(new Option(text('ui.server.missing', selected), selected));
+	if (ids.length !== 1) options.unshift(new Option(text('ui.server.choose'), ''));
 	$('server').replaceChildren(...options);
 	$('server').value = selected || (ids.length === 1 ? ids[0] : '');
 }
@@ -214,7 +232,7 @@ async function openEditor(name) {
 			if (field && key !== 'server.id') field.value = key === 'projects' ? value.split(/\s*[,\n]\s*/).join('\n') : value;
 		}
 	}
-	$('legend').textContent = name ? 'Modifier la configuration' : 'Nouvelle configuration';
+	$('legend').textContent = text(name ? 'ui.editor.edit' : 'ui.editor.new');
 	$('editor').hidden = false;
 	$('main').hidden = true;
 	await loadServers(values['server.id']);
@@ -239,11 +257,11 @@ async function poll() {
 		$('build').disabled = $('quit').disabled = state.busy;
 		$('publish').disabled = state.busy || state.ready.length === 0;
 		$('ready').textContent = state.ready.length
-			? 'Prêt à envoyer (configuration ' + state.readyConfig + ') : ' + state.ready.join(', ') + ' — ' + state.bundle : '';
+			? text('ui.ready', state.readyConfig, state.ready.join(', '), state.bundle) : '';
 		$('deployment').hidden = !state.deploymentId;
 		if (wasBusy && !state.busy) await loadProjects();
 	} catch (e) {
-		if (!stopped) $('error').textContent = 'Serveur injoignable : ' + e.message;
+		if (!stopped) $('error').textContent = text('ui.unreachable', e.message);
 	}
 	setTimeout(poll, 1000);
 }
@@ -264,7 +282,7 @@ $('editor').onsubmit = event => {
 };
 $('delete').onclick = () => attempt(async () => {
 	const name = $('config').value;
-	if (confirm('Supprimer la configuration ' + name + ' ?')) {
+	if (confirm(text('ui.confirm.delete', name))) {
 		await call('/api/config/delete', {name});
 		await loadConfigs();
 	}
@@ -272,7 +290,7 @@ $('delete').onclick = () => attempt(async () => {
 $('quit').onclick = () => attempt(async () => {
 	await call('/api/quit', {});
 	stopped = true;
-	document.body.textContent = 'L\'application est arrêtée, vous pouvez fermer cette page.';
+	document.body.textContent = text('ui.stopped');
 });
 $('build').onclick = () => attempt(async () => {
 	const ids = [...document.querySelectorAll('#projects input:checked')].map(i => i.value);
@@ -281,8 +299,8 @@ $('build').onclick = () => attempt(async () => {
 });
 $('publish').onclick = () => attempt(async () => {
 	const automatic = $('automatic').checked;
-	const warning = automatic ? '\n\nPublication automatique : elle sera IRRÉVERSIBLE.' : '';
-	if (confirm('Envoyer à Central en un seul déploiement :\n' + state.ready.join('\n') + warning)) {
+	const warning = automatic ? '\n\n' + text('ui.confirm.automatic') : '';
+	if (confirm(text('ui.confirm.publish') + '\n' + state.ready.join('\n') + warning)) {
 		await call('/api/publish', {automatic});
 	}
 });
@@ -291,8 +309,16 @@ $('check').onclick = () => attempt(async () => {
 });
 $('refresh').onclick = () => attempt(loadProjects);
 
-attempt(() => loadConfigs());
-poll();
+$('language').onchange = () => {
+	store('language', $('language').value);
+	location.reload();
+};
+
+attempt(async () => {
+	await translate();
+	poll();
+	await loadConfigs();
+});
 </script>
 </body>
 </html>

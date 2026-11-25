@@ -41,7 +41,7 @@ class ConfigStore {
 		try {
 			return new Config(name, read(file(name)));
 		} catch (NoSuchFileException e) {
-			throw new IllegalArgumentException("Configuration inconnue : " + name);
+			throw new UserException("error.config.unknown", name);
 		}
 	}
 
@@ -52,7 +52,7 @@ class ConfigStore {
 	void save(Config config, String previousName) throws IOException {
 		final Path target = file(config.name());
 		if (!config.name().equals(previousName) && Files.exists(target)) {
-			throw new IllegalArgumentException("La configuration " + config.name() + " existe déjà");
+			throw new UserException("error.config.exists", config.name());
 		}
 		Files.createDirectories(directory);
 		final Properties properties = new Properties();
@@ -89,7 +89,7 @@ class ConfigStore {
 
 	private Path file(String name) {
 		if (name == null || !NAME.matcher(name).matches()) {
-			throw new IllegalArgumentException("Nom de configuration invalide (lettres, chiffres, espaces, points, - et _) : " + name);
+			throw new UserException("error.config.name", name);
 		}
 		return directory.resolve(name + EXTENSION);
 	}

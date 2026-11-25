@@ -49,6 +49,8 @@ class WebServer {
 
 	private void handle(HttpExchange exchange) throws IOException {
 		try (exchange) {
+			// The language of the page
+			final Messages messages = Messages.of(exchange.getRequestHeaders().getFirst("X-Lang"));
 			try {
 				final String path = exchange.getRequestURI().getPath();
 				final Map<String, String> query = parseForm(exchange.getRequestURI().getRawQuery());
@@ -62,12 +64,15 @@ class WebServer {
 				if (!token.equals(received)) {
 					send(exchange, 403, "text/plain", "Forbidden: use the URL printed in the console");
 				} else if ("GET".equals(exchange.getRequestMethod())) {
-					get(exchange, path, query);
+					get(exchange, path, query, messages);
 				} else if ("POST".equals(exchange.getRequestMethod())) {
-					post(exchange, path, parseForm(new String(exchange.getRequestBody().readNBytes(65536), StandardCharsets.UTF_8)));
+					post(exchange, path, parseForm(new String(exchange.getRequestBody().readNBytes(65536), StandardCharsets.UTF_8)),
+							messages);
 				} else {
 					send(exchange, 405, "text/plain", "Method not allowed");
 				}
+			} catch (UserException e) {
+				send(exchange, 409, "text/plain", e.getMessage(messages));
 			} catch (IllegalStateException | IllegalArgumentException e) {
 				send(exchange, 409, "text/plain", e.getMessage());
 			} catch (InterruptedException e) {
@@ -80,9 +85,10 @@ class WebServer {
 		}
 	}
 
-	private void get(HttpExchange exchange, String path, Map<String, String> query) throws IOException {
+	private void get(HttpExchange exchange, String path, Map<String, String> query, Messages messages) throws IOException {
 		switch (path) {
 			case "/" -> send(exchange, 200, "text/html", page());
+			case "/api/messages" -> sendJson(exchange, messages.all());
 			case "/api/configs" -> sendJson(exchange, store.names());
 			case "/api/config" -> sendJson(exchange, describe(store.load(query.get("name"))));
 			case "/api/servers" -> {
@@ -91,27 +97,28 @@ class WebServer {
 						Map.of("settings", settings, "base.dir", query.getOrDefault("baseDir", "")));
 				sendJson(exchange, MavenSettings.serverIds(MavenSettings.file(config)));
 			}
-			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config"))));
+			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config")), messages));
 			case "/api/state" -> sendJson(exchange, publisher.state());
 			default -> send(exchange, 404, "text/plain", "Not found");
 		}
 	}
 
-	private void post(HttpExchange exchange, String path, Map<String, String> form) throws IOException, InterruptedException {
+	private void post(HttpExchange exchange, String path, Map<String, String> form, Messages messages)
+			throws IOException, InterruptedException {
 		switch (path) {
 			case "/api/config/save" -> save(form);
 			case "/api/config/delete" -> store.delete(form.get("name"));
 			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
 					// Directory names may contain commas, but not new lines
-					Arrays.asList(form.getOrDefault("projects", "").split("\n")));
-			case "/api/publish" -> publisher.startPublish("true".equals(form.get("automatic")));
+					Arrays.asList(form.getOrDefault("projects", "").split("\n")), messages);
+			case "/api/publish" -> publisher.startPublish("true".equals(form.get("automatic")), messages);
 			case "/api/status" -> {
 				sendJson(exchange, Map.of("status", publisher.deploymentStatus()));
 				return;
 			}
 			case "/api/quit" -> {
 				if (publisher.isBusy()) {
-					throw new IllegalStateException("Une opération est en cours");
+					throw new UserException("error.busy");
 				}
 				sendJson(exchange, Map.of());
 				exchange.close();

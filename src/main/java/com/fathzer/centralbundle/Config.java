@@ -58,7 +58,7 @@ record Config(String name, Map<String, String> values) {
 		if (!result.isAbsolute()) {
 			final Path base = expand(get("base.dir", DEFAULT_BASE_DIR));
 			if (!base.isAbsolute()) {
-				throw new IllegalStateException("Le dossier de base doit être un chemin absolu ou commencer par ~ : " + base);
+				throw new UserException("error.config.relativeBase", base);
 			}
 			result = base.resolve(result);
 		}

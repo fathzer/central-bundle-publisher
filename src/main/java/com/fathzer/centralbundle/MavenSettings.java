@@ -37,7 +37,7 @@ final class MavenSettings {
 		}
 		final List<String> ids = serverIds(file(config));
 		if (ids.size() != 1) {
-			throw new IllegalStateException("Choisissez le serveur dans la configuration");
+			throw new UserException("error.settings.chooseServer");
 		}
 		return ids.get(0);
 	}
@@ -51,12 +51,12 @@ final class MavenSettings {
 				final String user = Xml.text(server, "username");
 				final String password = Xml.text(server, "password");
 				if (user == null || password == null || password.matches("\\{.*\\}|\\$\\{.*\\}")) {
-					throw new IllegalStateException("Le serveur " + id + " doit avoir un username et un password en clair");
+					throw new UserException("error.settings.password", id);
 				}
 				return "Bearer " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
 			}
 		}
-		throw new IllegalStateException("Serveur " + id + " introuvable dans " + file);
+		throw new UserException("error.settings.noServer", id, file);
 	}
 
 	private static List<Element> servers(Path file) throws IOException {

@@ -40,7 +40,7 @@ record Project(String id, Path dir, String groupId, String artifactId, String ve
 		final String artifactId = Xml.text(root, "artifactId");
 		final String version = Xml.text(root, "version");
 		if (groupId == null || artifactId == null || version == null || version.contains("$")) {
-			throw new IOException("groupId, artifactId et version (écrite en dur) introuvables dans " + dir.resolve("pom.xml"));
+			throw new UserException("error.pom", dir.resolve("pom.xml"));
 		}
 		final List<Dependency> dependencies = new ArrayList<>();
 		if (parent != null) {

@@ -23,7 +23,7 @@ class ConfigTest {
 		final Config noBase = new Config("c", Map.of("projects", "a"));
 		assertEquals(List.of(Path.of(System.getProperty("user.home"), "git", "a")), noBase.projects());
 		final Config relativeBase = new Config("c", Map.of("base.dir", "x", "projects", "a"));
-		assertThrows(IllegalStateException.class, relativeBase::projects);
+		assertThrows(UserException.class, relativeBase::projects);
 	}
 
 	@Test
@@ -32,7 +32,7 @@ class ConfigTest {
 		store.save(new Config("first", Map.of("title", "Été", "settings", " ")), null);
 		assertEquals(Map.of("title", "Été"), store.load("first").values());
 		store.save(new Config("other", Map.of()), null);
-		assertThrows(IllegalArgumentException.class, () -> store.save(new Config("other", Map.of()), "first"));
+		assertThrows(UserException.class, () -> store.save(new Config("other", Map.of()), "first"));
 		store.save(new Config("second", store.load("first").values()), "first");
 		assertEquals(List.of("other", "second"), store.names());
 		store.delete("other");
@@ -43,7 +43,7 @@ class ConfigTest {
 	void namesCantLeaveTheStore() {
 		final ConfigStore store = new ConfigStore(dir);
 		for (String name : List.of("../x", "a/b", ".hidden", "")) {
-			assertThrows(IllegalArgumentException.class, () -> store.load(name));
+			assertThrows(UserException.class, () -> store.load(name));
 		}
 	}
 
