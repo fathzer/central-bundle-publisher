@@ -149,9 +149,15 @@ class WebServer {
 		return Map.of("name", config.name(), "title", config.title(), "values", values);
 	}
 
-	private static String page() throws IOException {
-		try (InputStream in = WebServer.class.getResourceAsStream("index.html")) {
-			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+	/** The page, with the icon embedded: a separate request for it couldn't send the token. */
+	static String page() throws IOException {
+		final String icon = Base64.getEncoder().encodeToString(resource("icon.svg"));
+		return new String(resource("index.html"), StandardCharsets.UTF_8).replace("{icon}", "data:image/svg+xml;base64," + icon);
+	}
+
+	private static byte[] resource(String name) throws IOException {
+		try (InputStream in = WebServer.class.getResourceAsStream(name)) {
+			return in.readAllBytes();
 		}
 	}
 

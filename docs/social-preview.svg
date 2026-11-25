@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <rect width="1280" height="640" fill="#0f0d2e"/>
+  <svg x="96" y="140" width="360" height="360" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4338ca"/>
+      <stop offset="1" stop-color="#171447"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <!-- Five artifacts... -->
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M76 410 C76 330 232 350 232 270" stroke="#f472b6"/>
+    <path d="M166 410 C166 345 244 345 244 270" stroke="#fbbf24"/>
+    <path d="M346 410 C346 345 268 345 268 270" stroke="#38bdf8"/>
+    <path d="M436 410 C436 330 280 350 280 270" stroke="#a78bfa"/>
+    <path d="M256 410 L256 270" stroke="#34d399"/>
+  </g>
+  <g>
+    <rect x="48" y="388" width="56" height="56" rx="14" fill="#f472b6"/>
+    <rect x="138" y="388" width="56" height="56" rx="14" fill="#fbbf24"/>
+    <rect x="228" y="388" width="56" height="56" rx="14" fill="#34d399"/>
+    <rect x="318" y="388" width="56" height="56" rx="14" fill="#38bdf8"/>
+    <rect x="408" y="388" width="56" height="56" rx="14" fill="#a78bfa"/>
+  </g>
+  <!-- ...one deployment -->
+  <path d="M256 54 L392 202 H308 V292 H204 V202 H120 Z" fill="#fff" stroke="#fff" stroke-width="24" stroke-linejoin="round"/>
+</svg>
+  <g font-family="Ubuntu, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="530" y="270" font-size="68" font-weight="700" fill="#fff">Central Bundle</text>
+    <text x="530" y="352" font-size="68" font-weight="700" fill="#fff">Publisher</text>
+    <text x="532" y="432" font-size="38" fill="#a5b4fc">Five artifacts, one deployment.</text>
+  </g>
+</svg>

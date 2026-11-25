@@ -1,4 +1,4 @@
-# central-bundle-publisher
+# <img src="src/main/resources/com/fathzer/centralbundle/icon.svg" alt="" width="48" align="top"> central-bundle-publisher
 
 **Five artifacts, one deployment.**
 

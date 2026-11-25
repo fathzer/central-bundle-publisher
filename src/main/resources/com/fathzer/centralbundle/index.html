@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Central Bundle Publisher</title>
+<link rel="icon" type="image/svg+xml" href="{icon}">
 <style>
 	:root { color-scheme: light dark; }
 	body { font-family: system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem; }
 	header { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 	header h1 { margin: 0 auto 0 0; }
+	header button, header select { padding: .3rem .5rem; }
 	table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
 	th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #8886; }
 	tr.disabled { color: GrayText; }
@@ -22,6 +24,7 @@
 </head>
 <body>
 <header>
+	<img src="{icon}" alt="" width="40" height="40">
 	<h1 id="title">Central Bundle Publisher</h1>
 	<label><span data-i18n="ui.configuration"></span> <select id="config"></select></label>
 	<button id="new" data-i18n="ui.new"></button>
