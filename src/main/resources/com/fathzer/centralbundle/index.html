@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Central Bundle Publisher</title>
+<style>
+	:root { color-scheme: light dark; }
+	body { font-family: system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem; }
+	header { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+	header h1 { margin: 0 auto 0 0; }
+	table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+	th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #8886; }
+	tr.disabled { color: GrayText; }
+	button, select { padding: .4rem 1rem; }
+	fieldset { margin-top: 1rem; display: grid; grid-template-columns: max-content 1fr; gap: .6rem; align-items: start; }
+	fieldset input, fieldset textarea { font: inherit; padding: .3rem; }
+	fieldset div { grid-column: 2; }
+	small { display: block; color: GrayText; }
+	pre { background: #8882; padding: .6rem; height: 24rem; overflow: auto; font-size: .8rem; }
+	#error { color: #d33; }
+</style>
+</head>
+<body>
+<header>
+	<h1 id="title">Central Bundle Publisher</h1>
+	<label>Configuration <select id="config"></select></label>
+	<button id="new">Nouvelle</button>
+	<button id="edit">Modifier</button>
+	<button id="delete">Supprimer</button>
+	<button id="quit">Quitter</button>
+</header>
+<p id="error"></p>
+
+<form id="editor" hidden>
+	<fieldset>
+		<legend id="legend"></legend>
+		<label for="name">Nom</label>
+		<span><input id="name" name="name" required size="40"></span>
+		<label for="f-title">Titre</label>
+		<span><input id="f-title" name="title" size="60"><small>Le nom de la configuration par défaut</small></span>
+		<label for="base">Dossier de base</label>
+		<span><input id="base" name="base.dir" size="60" placeholder="~/git"><small>Les chemins relatifs partent de ce dossier. Vide : ~/git</small></span>
+		<label for="list">Projets</label>
+		<span><textarea id="list" name="projects" rows="8" cols="60" required></textarea><small>Un dossier de projet Maven par ligne</small></span>
+		<label for="settings">settings.xml</label>
+		<span><input id="settings" name="settings" size="60" placeholder="~/.m2/settings.xml"><small>Vide : celui de l'utilisateur</small></span>
+		<label for="server">Serveur</label>
+		<span><select id="server" name="server.id"></select><small>Le serveur qui contient le token du Central Portal</small></span>
+		<label for="bundle">Dossier du bundle</label>
+		<span><input id="bundle" name="bundle.dir" size="60"><small>Vide : le cache de l'application</small></span>
+		<label for="args">Options Maven</label>
+		<span><input id="args" name="mvn.args" size="60"></span>
+		<div><button>Enregistrer</button> <button type="button" id="cancel">Annuler</button></div>
+	</fieldset>
+</form>
+
+<main id="main">
+	<table>
+		<thead><tr><th></th><th>Artifact</th><th>Version locale</th><th>Dernière publiée</th><th>Central</th><th>Git</th></tr></thead>
+		<tbody id="projects"></tbody>
+	</table>
+	<p>
+		<button id="build">Construire</button>
+		<button id="refresh">Rafraîchir</button>
+	</p>
+	<p>
+		<button id="publish" disabled>Envoyer à Central</button>
+		<label><input type="checkbox" id="automatic"> publier automatiquement (sans validation dans le Portal)</label>
+	</p>
+	<p id="ready"></p>
+	<p id="deployment" hidden>
+		<button id="check">Voir l'état du déploiement</button> <code id="status"></code>
+	</p>
+	<pre id="log"></pre>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get('token');
+const $ = id => document.getElementById(id);
+let state = {busy: false, ready: []};
+let editedName = null; // The name of the configuration being edited, null for a new one
+let loading = 0; // Used to ignore the answers of obsolete project requests
+let stopped = false;
+
+async function call(path, form) {
+	const options = {headers: {'X-Token': token}};
+	if (form) {
+		options.method = 'POST';
+		options.body = new URLSearchParams(form);
+	}
+	const response = await fetch(path, options);
+	if (!response.ok) throw new Error(await response.text());
+	return response.json();
+}
+
+async function attempt(action) {
+	$('error').textContent = '';
+	try {
+		await action();
+	} catch (e) {
+		$('error').textContent = e.message;
+	}
+}
+
+const query = params => new URLSearchParams(params).toString();
+
+function remember(name) {
+	try { localStorage.setItem('config', name); } catch (e) { /* Not essential */ }
+}
+
+function remembered() {
+	try { return localStorage.getItem('config'); } catch (e) { return null; }
+}
+
+async function loadConfigs(selected) {
+	const names = await call('/api/configs');
+	$('config').replaceChildren(...names.map(n => new Option(n, n)));
+	const wanted = selected ?? remembered();
+	if (names.includes(wanted)) $('config').value = wanted;
+	$('edit').disabled = $('delete').disabled = names.length === 0;
+	if (names.length === 0) {
+		await openEditor(null);
+	} else {
+		await selectConfig();
+	}
+}
+
+async function selectConfig() {
+	const name = $('config').value;
+	remember(name);
+	closeEditor();
+	loading++;
+	$('projects').replaceChildren();
+	const config = await call('/api/config?' + query({name}));
+	$('title').textContent = document.title = config.title;
+	await loadProjects();
+}
+
+function message(text) {
+	$('projects').replaceChildren();
+	const td = $('projects').insertRow().insertCell();
+	td.colSpan = 6;
+	td.textContent = text;
+}
+
+async function loadProjects() {
+	const name = $('config').value;
+	if (!name) return;
+	const request = ++loading;
+	const checked = new Set([...document.querySelectorAll('#projects input:checked')].map(i => i.value));
+	if (!$('projects').querySelector('input')) message('Chargement…');
+	let projects;
+	try {
+		projects = await call('/api/projects?' + query({config: name}));
+	} catch (e) {
+		if (request === loading) message('');
+		throw e;
+	}
+	if (request !== loading) return;
+	$('projects').replaceChildren();
+	projects.forEach((p, index) => addProject(p, index, checked));
+}
+
+function addProject(p, index, checked) {
+	const row = $('projects').insertRow();
+	const cell = content => row.insertCell().append(content);
+	const box = document.createElement('input');
+	box.type = 'checkbox';
+	box.value = p.id;
+	box.id = 'p-' + index;
+	box.disabled = Boolean(p.error) || p.published === true || p.version.endsWith('-SNAPSHOT');
+	box.checked = !box.disabled && checked.has(p.id);
+	if (box.disabled) row.className = 'disabled';
+	cell(box);
+	if (p.error) {
+		cell(p.id);
+		const td = row.insertCell();
+		td.colSpan = 4;
+		td.textContent = p.error;
+		return;
+	}
+	if (box.disabled) {
+		row.title = p.published === true ? 'Cette version est déjà publiée : changez la version pour la publier'
+			: 'Une version SNAPSHOT ne peut pas être publiée dans un bundle';
+	}
+	const label = document.createElement('label');
+	label.htmlFor = box.id;
+	label.textContent = p.artifact;
+	label.title = p.id;
+	cell(label);
+	cell(p.version);
+	cell(p.latest === null ? 'inconnue' : p.latest || 'aucune');
+	cell(p.published === true ? 'déjà publié' : p.published === false ? 'à publier' : 'inconnu');
+	cell(p.git);
+}
+
+async function loadServers(selected) {
+	const ids = await call('/api/servers?' + query({settings: $('settings').value, baseDir: $('base').value}));
+	const options = ids.map(id => new Option(id, id));
+	if (selected && !ids.includes(selected)) options.push(new Option(selected + ' (introuvable)', selected));
+	if (ids.length !== 1) options.unshift(new Option('— choisir —', ''));
+	$('server').replaceChildren(...options);
+	$('server').value = selected || (ids.length === 1 ? ids[0] : '');
+}
+
+async function openEditor(name) {
+	editedName = name;
+	$('editor').reset();
+	let values = {};
+	if (name) {
+		values = (await call('/api/config?' + query({name}))).values;
+		$('name').value = name;
+		for (const [key, value] of Object.entries(values)) {
+			const field = $('editor').elements[key];
+			if (field && key !== 'server.id') field.value = key === 'projects' ? value.split(/\s*[,\n]\s*/).join('\n') : value;
+		}
+	}
+	$('legend').textContent = name ? 'Modifier la configuration' : 'Nouvelle configuration';
+	$('editor').hidden = false;
+	$('main').hidden = true;
+	await loadServers(values['server.id']);
+}
+
+function closeEditor() {
+	$('editor').hidden = true;
+	$('main').hidden = false;
+}
+
+async function poll() {
+	if (stopped) return;
+	try {
+		const wasBusy = state.busy;
+		state = await call('/api/state');
+		const log = $('log');
+		if (log.textContent !== state.log) {
+			const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+			log.textContent = state.log;
+			if (atBottom) log.scrollTop = log.scrollHeight;
+		}
+		$('build').disabled = $('quit').disabled = state.busy;
+		$('publish').disabled = state.busy || state.ready.length === 0;
+		$('ready').textContent = state.ready.length
+			? 'Prêt à envoyer (configuration ' + state.readyConfig + ') : ' + state.ready.join(', ') + ' — ' + state.bundle : '';
+		$('deployment').hidden = !state.deploymentId;
+		if (wasBusy && !state.busy) await loadProjects();
+	} catch (e) {
+		if (!stopped) $('error').textContent = 'Serveur injoignable : ' + e.message;
+	}
+	setTimeout(poll, 1000);
+}
+
+$('config').onchange = () => attempt(selectConfig);
+$('new').onclick = () => attempt(() => openEditor(null));
+$('edit').onclick = () => attempt(() => openEditor($('config').value));
+$('cancel').onclick = () => attempt(async () => closeEditor());
+$('settings').onchange = () => attempt(() => loadServers($('server').value));
+$('editor').onsubmit = event => {
+	event.preventDefault();
+	attempt(async () => {
+		const form = new URLSearchParams(new FormData($('editor')));
+		if (editedName) form.set('previousName', editedName);
+		await call('/api/config/save', form);
+		await loadConfigs($('name').value.trim());
+	});
+};
+$('delete').onclick = () => attempt(async () => {
+	const name = $('config').value;
+	if (confirm('Supprimer la configuration ' + name + ' ?')) {
+		await call('/api/config/delete', {name});
+		await loadConfigs();
+	}
+});
+$('quit').onclick = () => attempt(async () => {
+	await call('/api/quit', {});
+	stopped = true;
+	document.body.textContent = 'L\'application est arrêtée, vous pouvez fermer cette page.';
+});
+$('build').onclick = () => attempt(async () => {
+	const ids = [...document.querySelectorAll('#projects input:checked')].map(i => i.value);
+	$('status').textContent = '';
+	await call('/api/build', {config: $('config').value, projects: ids.join('\n')});
+});
+$('publish').onclick = () => attempt(async () => {
+	const automatic = $('automatic').checked;
+	const warning = automatic ? '\n\nPublication automatique : elle sera IRRÉVERSIBLE.' : '';
+	if (confirm('Envoyer à Central en un seul déploiement :\n' + state.ready.join('\n') + warning)) {
+		await call('/api/publish', {automatic});
+	}
+});
+$('check').onclick = () => attempt(async () => {
+	$('status').textContent = (await call('/api/status', {})).status;
+});
+$('refresh').onclick = () => attempt(loadProjects);
+
+attempt(() => loadConfigs());
+poll();
+</script>
+</body>
+</html>

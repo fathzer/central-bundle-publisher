@@ -1,0 +1,177 @@
+package com.fathzer.centralbundle;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.Executors;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/** The local web interface. */
+class WebServer {
+	private static final String JSON = "application/json";
+
+	private final ConfigStore store;
+	private final Publisher publisher;
+	private final String token;
+	private HttpServer server;
+
+	WebServer(ConfigStore store, Publisher publisher) {
+		this.store = store;
+		this.publisher = publisher;
+		final byte[] random = new byte[24];
+		new SecureRandom().nextBytes(random);
+		this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+	}
+
+	void start(int port) throws IOException {
+		// Only listen on the loopback interface: this server is able to publish artifacts
+		server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0);
+		server.createContext("/", this::handle);
+		server.setExecutor(Executors.newFixedThreadPool(4));
+		server.start();
+	}
+
+	String url() {
+		return "http://127.0.0.1:" + server.getAddress().getPort() + "/?token=" + token;
+	}
+
+	private void handle(HttpExchange exchange) throws IOException {
+		try (exchange) {
+			try {
+				final String path = exchange.getRequestURI().getPath();
+				final Map<String, String> query = parseForm(exchange.getRequestURI().getRawQuery());
+				// Checking the host protects against DNS rebinding, the token against other web pages
+				final String host = exchange.getRequestHeaders().getFirst("Host");
+				if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) {
+					send(exchange, 403, "text/plain", "Forbidden");
+					return;
+				}
+				final String received = path.equals("/") ? query.get("token") : exchange.getRequestHeaders().getFirst("X-Token");
+				if (!token.equals(received)) {
+					send(exchange, 403, "text/plain", "Forbidden: use the URL printed in the console");
+				} else if ("GET".equals(exchange.getRequestMethod())) {
+					get(exchange, path, query);
+				} else if ("POST".equals(exchange.getRequestMethod())) {
+					post(exchange, path, parseForm(new String(exchange.getRequestBody().readNBytes(65536), StandardCharsets.UTF_8)));
+				} else {
+					send(exchange, 405, "text/plain", "Method not allowed");
+				}
+			} catch (IllegalStateException | IllegalArgumentException e) {
+				send(exchange, 409, "text/plain", e.getMessage());
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				send(exchange, 500, "text/plain", "Interrupted");
+			} catch (IOException | RuntimeException e) {
+				e.printStackTrace();
+				send(exchange, 500, "text/plain", e.getMessage() == null ? e.toString() : e.getMessage());
+			}
+		}
+	}
+
+	private void get(HttpExchange exchange, String path, Map<String, String> query) throws IOException {
+		switch (path) {
+			case "/" -> send(exchange, 200, "text/html", page());
+			case "/api/configs" -> sendJson(exchange, store.names());
+			case "/api/config" -> sendJson(exchange, describe(store.load(query.get("name"))));
+			case "/api/servers" -> {
+				final String settings = query.getOrDefault("settings", "");
+				final Config config = new Config("servers",
+						Map.of("settings", settings, "base.dir", query.getOrDefault("baseDir", "")));
+				sendJson(exchange, MavenSettings.serverIds(MavenSettings.file(config)));
+			}
+			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config"))));
+			case "/api/state" -> sendJson(exchange, publisher.state());
+			default -> send(exchange, 404, "text/plain", "Not found");
+		}
+	}
+
+	private void post(HttpExchange exchange, String path, Map<String, String> form) throws IOException, InterruptedException {
+		switch (path) {
+			case "/api/config/save" -> save(form);
+			case "/api/config/delete" -> store.delete(form.get("name"));
+			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
+					// Directory names may contain commas, but not new lines
+					Arrays.asList(form.getOrDefault("projects", "").split("\n")));
+			case "/api/publish" -> publisher.startPublish("true".equals(form.get("automatic")));
+			case "/api/status" -> {
+				sendJson(exchange, Map.of("status", publisher.deploymentStatus()));
+				return;
+			}
+			case "/api/quit" -> {
+				if (publisher.isBusy()) {
+					throw new IllegalStateException("Une opération est en cours");
+				}
+				sendJson(exchange, Map.of());
+				exchange.close();
+				System.exit(0);
+			}
+			default -> {
+				send(exchange, 404, "text/plain", "Not found");
+				return;
+			}
+		}
+		sendJson(exchange, Map.of());
+	}
+
+	private void save(Map<String, String> form) throws IOException {
+		final String previous = form.get("previousName");
+		// Keys that are not editable in the page are kept
+		final Map<String, String> values = new TreeMap<>();
+		if (previous != null) {
+			values.putAll(store.load(previous).values());
+		}
+		Config.EDITABLE.forEach(key -> values.put(key, form.getOrDefault(key, "")));
+		store.save(new Config(form.getOrDefault("name", "").trim(), values), previous);
+	}
+
+	private static Map<String, Object> describe(Config config) {
+		final Map<String, Object> values = new LinkedHashMap<>();
+		Config.EDITABLE.forEach(key -> values.put(key, config.get(key, "")));
+		return Map.of("name", config.name(), "title", config.title(), "values", values);
+	}
+
+	private static String page() throws IOException {
+		try (InputStream in = WebServer.class.getResourceAsStream("index.html")) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+
+	private static void sendJson(HttpExchange exchange, Object value) throws IOException {
+		send(exchange, 200, JSON, Json.write(value));
+	}
+
+	private static void send(HttpExchange exchange, int code, String type, String body) throws IOException {
+		final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+		exchange.sendResponseHeaders(code, bytes.length);
+		exchange.getResponseBody().write(bytes);
+	}
+
+	static Map<String, String> parseForm(String form) {
+		final Map<String, String> result = new HashMap<>();
+		if (form != null) {
+			for (String pair : form.split("&")) {
+				final int index = pair.indexOf('=');
+				if (index > 0) {
+					result.put(URLDecoder.decode(pair.substring(0, index), StandardCharsets.UTF_8),
+							URLDecoder.decode(pair.substring(index + 1), StandardCharsets.UTF_8));
+				}
+			}
+		}
+		return result;
+	}
+}
