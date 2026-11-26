@@ -151,13 +151,19 @@
 	<pre id="log"></pre>
 </main>
 <script>
-const token = new URLSearchParams(location.search).get('token');
+const urlToken = new URLSearchParams(location.search).get('token');
+if (urlToken) {
+	store('token', urlToken);
+	// Removes the token from the address, so that a bookmark doesn't depend on it
+	if (stored('token') === urlToken) history.replaceState(null, '', '/');
+}
 const $ = id => document.getElementById(id);
 let state = {busy: false, ready: []};
 let editedName = null; // The name of the configuration being edited, null for a new one
 let loading = 0; // Used to ignore the answers of obsolete project requests
-let stopped = false;
 let offline = false;
+let quitting = false; // True between a click on Quit and the end of the server
+let pageVersion = null;
 let messages = {};
 // The chosen language, or the one of the browser. English is used for the unsupported ones.
 const language = stored('language') ?? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
@@ -175,13 +181,14 @@ async function translate() {
 }
 
 async function call(path, form) {
-	const options = {headers: {'X-Token': token, 'X-Lang': language}};
+	// Read each time: another page may have received a new token
+	const options = {headers: {'X-Token': stored('token') ?? urlToken ?? '', 'X-Lang': language}};
 	if (form) {
 		options.method = 'POST';
 		options.body = new URLSearchParams(form);
 	}
 	const response = await fetch(path, options);
-	if (!response.ok) throw new Error(await response.text());
+	if (!response.ok) throw Object.assign(new Error(await response.text()), {status: response.status});
 	return response.json();
 }
 
@@ -340,35 +347,57 @@ function setOffline(offline) {
 }
 
 async function poll() {
-	if (stopped) return;
 	try {
 		const wasBusy = state.busy;
-		state = await call('/api/state');
-		if (offline) {
-			offline = false;
-			setOffline(false);
-			$('error').textContent = '';
+		const answer = await call('/api/state');
+		// The server may still answer just after Quit
+		if (!quitting) {
+			// An updated application serves another page. Don't lose what is being edited.
+			if (pageVersion && pageVersion !== answer.page && $('editor').hidden) {
+				location.reload();
+				return;
+			}
+			pageVersion ??= answer.page;
+			state = answer;
+			const reconnected = offline;
+			if (reconnected) {
+				offline = false;
+				setOffline(false);
+				$('error').textContent = '';
+			}
+			showState();
+			if (reconnected && $('editor').hidden) {
+				await attempt(() => loadConfigs());
+			} else if (wasBusy && !state.busy) {
+				await loadProjects();
+			}
 		}
-		const log = $('log');
-		if (log.textContent !== state.log) {
-			const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
-			log.textContent = state.log;
-			if (atBottom) log.scrollTop = log.scrollHeight;
-		}
-		$('build').disabled = $('quit').disabled = state.busy;
-		$('publish').disabled = state.busy || state.ready.length === 0;
-		$('ready').textContent = state.ready.length
-			? text('ui.ready', state.readyConfig, state.ready.join(', '), state.bundle) : '';
-		$('deployment').hidden = !state.deploymentId;
-		if (wasBusy && !state.busy) await loadProjects();
 	} catch (e) {
-		if (!stopped) {
-			offline = true;
-			setOffline(true);
-			$('error').textContent = text('ui.unreachable', e.message);
+		if (quitting) {
+			quitting = false;
+		} else if (!offline) {
+			$('error').textContent = e.status === 403 ? e.message : text('ui.unreachable', e.message);
+		} else if (e.status === 403) {
+			$('error').textContent = e.message;
 		}
+		offline = true;
+		setOffline(true);
 	}
 	setTimeout(poll, 1000);
+}
+
+function showState() {
+	const log = $('log');
+	if (log.textContent !== state.log) {
+		const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+		log.textContent = state.log;
+		if (atBottom) log.scrollTop = log.scrollHeight;
+	}
+	$('build').disabled = $('quit').disabled = state.busy;
+	$('publish').disabled = state.busy || state.ready.length === 0;
+	$('ready').textContent = state.ready.length
+		? text('ui.ready', state.readyConfig, state.ready.join(', '), state.bundle) : '';
+	$('deployment').hidden = !state.deploymentId;
 }
 
 /** Checks the selectable projects that match a condition, and unchecks the others. */
@@ -404,8 +433,11 @@ $('delete').onclick = () => attempt(async () => {
 });
 $('quit').onclick = () => attempt(async () => {
 	await call('/api/quit', {});
-	stopped = true;
-	document.body.textContent = text('ui.stopped');
+	// The page waits for the next launch
+	quitting = offline = true;
+	setOffline(true);
+	$('status').textContent = '';
+	$('error').textContent = text('ui.stopped');
 });
 $('build').onclick = () => attempt(async () => {
 	const ids = [...document.querySelectorAll('#projects input:checked')].map(i => i.value);

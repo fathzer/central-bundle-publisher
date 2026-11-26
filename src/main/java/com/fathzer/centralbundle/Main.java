@@ -2,11 +2,15 @@ package com.fathzer.centralbundle;
 
 import java.io.IOException;
 import java.net.BindException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
-/** Starts the local web server, or finds the running one, and opens it in the browser. */
+/** Starts the local web server, or finds the running one, and shows it in the browser. */
 public final class Main {
 	private static final int DEFAULT_PORT = 8642;
 	private static final String USAGE = """
@@ -14,6 +18,7 @@ public final class Main {
 			  --port <port>      port of the local server (default: 8642, or a free one if it is busy),
 			                     ignored if the application is already running
 			  --no-browser       don't open the browser
+			  --new-token        replace the access token, ignored if the application is already running
 			  --import <file>    add a properties file to the configurations, under its file name""";
 
 	private Main() {}
@@ -21,10 +26,13 @@ public final class Main {
 	public static void main(String[] args) throws IOException, InterruptedException {
 		Integer port = null;
 		boolean browser = true;
+		boolean newToken = false;
 		Path imported = null;
 		for (int i = 0; i < args.length; i++) {
 			if ("--no-browser".equals(args[i])) {
 				browser = false;
+			} else if ("--new-token".equals(args[i])) {
+				newToken = true;
 			} else if ("--port".equals(args[i]) && i + 1 < args.length) {
 				port = Integer.valueOf(args[++i]);
 			} else if ("--import".equals(args[i]) && i + 1 < args.length) {
@@ -45,6 +53,9 @@ public final class Main {
 		}
 		final SingleInstance instance = new SingleInstance(directories.cache());
 		if (!instance.isFirst()) {
+			if (newToken) {
+				System.out.println("--new-token is ignored: quit the running application first.");
+			}
 			reopen(instance, browser);
 			instance.close();
 			return;
@@ -57,7 +68,8 @@ public final class Main {
 				e.printStackTrace();
 			}
 		}));
-		final WebServer server = new WebServer(store, new Publisher(directories.cache()));
+		final String token = AccessToken.get(directories.config(), newToken);
+		final WebServer server = new WebServer(store, new Publisher(directories.cache()), token);
 		try {
 			server.start(port == null ? DEFAULT_PORT : port);
 		} catch (BindException e) {
@@ -65,12 +77,14 @@ public final class Main {
 				throw e;
 			}
 			server.start(0);
+			System.out.println("The port " + DEFAULT_PORT + " is busy: your bookmarks won't work this time.");
 		}
 		instance.publish(server.url());
 		System.out.println("Open " + server.url());
+		System.out.println("Once opened in a browser, " + server.address() + " is enough.");
 		System.out.println("Press Ctrl+C or use the Quit button to stop.");
 		if (browser) {
-			open(server.url());
+			openUnlessAlreadyOpen(server.url(), () -> waitForPage(server));
 		}
 	}
 
@@ -82,8 +96,46 @@ public final class Main {
 		}
 		System.out.println("The application is already running: " + url.get());
 		if (browser) {
-			open(url.get());
+			openUnlessAlreadyOpen(url.get(), () -> hasActivePage(URI.create(url.get())));
 		}
+	}
+
+	private interface PageDetector {
+		boolean isPageOpen() throws IOException, InterruptedException;
+	}
+
+	private static void openUnlessAlreadyOpen(String url, PageDetector detector) throws InterruptedException {
+		boolean open;
+		try {
+			open = detector.isPageOpen();
+		} catch (IOException e) {
+			open = false;
+		}
+		if (open) {
+			System.out.println("A page is already open in a browser.");
+		} else {
+			open(url);
+		}
+	}
+
+	/** Gives an already open page the time to reconnect. */
+	private static boolean waitForPage(WebServer server) throws InterruptedException {
+		final long end = System.nanoTime() + WebServer.PAGE_TIMEOUT.toNanos();
+		while (System.nanoTime() < end) {
+			if (server.hasActivePage(WebServer.PAGE_TIMEOUT)) {
+				return true;
+			}
+			Thread.sleep(100);
+		}
+		return false;
+	}
+
+	/** Asks a running instance whether a page is open. */
+	private static boolean hasActivePage(URI url) throws IOException, InterruptedException {
+		final HttpRequest request = HttpRequest.newBuilder(url.resolve("/api/pages")).timeout(Duration.ofSeconds(5))
+				.header("X-Token", url.getQuery().substring("token=".length())).build();
+		final HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+		return response.statusCode() == 200 && response.body().contains("true");
 	}
 
 	private static void open(String url) {

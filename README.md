@@ -72,13 +72,17 @@ Or, with [JBang](https://www.jbang.dev), install it as the `bundle-publisher` co
 jbang app install --name bundle-publisher com.fathzer:central-bundle-publisher:0.0.1
 ```
 
-The page opens in the browser. Its URL, printed in the console, contains the access token.
-Launching the application again while it is running just reopens its page. Use the **Quit** button to stop it.
+The page opens in the browser. Then you can bookmark `http://127.0.0.1:8642/`. Use the **Quit** button to stop the
+application: an open page reconnects by itself when you launch it again, and no other one is opened.
+
+The page needs an access token, that it receives from the URL printed in the console and then remembers.
+The same token is used at each launch.
 
 | Option | Effect |
 |---|---|
-| `--port <port>` | Port of the local server (default: 8642, or a free one if it is busy), ignored if the application is already running |
+| `--port <port>` | Port of the local server (default: 8642, or a free one if it is busy, where bookmarks don't work), ignored if the application is already running |
 | `--no-browser` | Don't open the browser |
+| `--new-token` | Replace the access token, ignored if the application is already running |
 | `--import <file>` | Add a properties file to the configurations, such as [examples/sync4j.properties](examples/sync4j.properties) |
 
 ## Build from the sources
@@ -132,5 +136,6 @@ credentials) and `repository.url` (repository where published versions are searc
 - The sources of the local directories are published, as they are: check the branch and the uncommitted changes shown in the page.
 - The build also installs the artifacts in the local Maven repository (`~/.m2`).
 - GPG asks for the passphrase through its usual agent (pinentry).
-- The server only listens on 127.0.0.1 and requires the token of the URL. While it is running, this URL is stored in the
-  cache directory, in a file that only you can read.
+- The server only listens on 127.0.0.1, and every action requires the access token. The token is stored in the
+  configuration directory, and while the application is running its URL is stored in the cache directory. Only you can
+  read these files. The browser also remembers the token: use `--new-token` if you think it has leaked.

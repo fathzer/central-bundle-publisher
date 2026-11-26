@@ -3,14 +3,10 @@ package com.fathzer.centralbundle;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -55,15 +51,7 @@ class SingleInstance implements AutoCloseable {
 		if (!first) {
 			throw new IllegalStateException("Another instance is running");
 		}
-		final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
-		final FileAttribute<?>[] attributes = posix
-				? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
-				: new FileAttribute<?>[0];
-		final Path temp = urlFile.resolveSibling("instance.url.tmp");
-		Files.deleteIfExists(temp);
-		Files.createFile(temp, attributes);
-		Files.writeString(temp, url);
-		Files.move(temp, urlFile, StandardCopyOption.ATOMIC_MOVE);
+		PrivateFiles.write(urlFile, url);
 	}
 
 	/** @return the URL of the running instance, empty if it didn't publish it before the timeout */
