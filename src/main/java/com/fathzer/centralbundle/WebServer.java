@@ -6,7 +6,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
@@ -21,18 +21,20 @@ import com.sun.net.httpserver.HttpServer;
 /** The local web interface. */
 class WebServer {
 	private static final String JSON = "application/json";
+	/** A page that was silent longer than this is considered closed. */
+	static final Duration PAGE_TIMEOUT = Duration.ofMillis(2500);
 
 	private final ConfigStore store;
 	private final Publisher publisher;
 	private final String token;
 	private HttpServer server;
+	/** When an open page was last heard of (see System.nanoTime), null if never. */
+	private volatile Long lastPageRequest;
 
-	WebServer(ConfigStore store, Publisher publisher) {
+	WebServer(ConfigStore store, Publisher publisher, String token) {
 		this.store = store;
 		this.publisher = publisher;
-		final byte[] random = new byte[24];
-		new SecureRandom().nextBytes(random);
-		this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+		this.token = token;
 	}
 
 	void start(int port) throws IOException {
@@ -43,8 +45,24 @@ class WebServer {
 		server.start();
 	}
 
+	/** @return the address of the page, without the token: it works once a browser knows it */
+	String address() {
+		return "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+	}
+
+	/** @return the address that gives the token to the browser */
 	String url() {
-		return "http://127.0.0.1:" + server.getAddress().getPort() + "/?token=" + token;
+		return address() + "?token=" + token;
+	}
+
+	void stop() {
+		server.stop(0);
+	}
+
+	/** @return true if an open page was heard of during the last given duration. Pages ask for the state every second. */
+	boolean hasActivePage(Duration within) {
+		final Long last = lastPageRequest;
+		return last != null && System.nanoTime() - last <= within.toNanos();
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
@@ -60,9 +78,14 @@ class WebServer {
 					send(exchange, 403, "text/plain", "Forbidden");
 					return;
 				}
-				final String received = path.equals("/") ? query.get("token") : exchange.getRequestHeaders().getFirst("X-Token");
-				if (!token.equals(received)) {
-					send(exchange, 403, "text/plain", "Forbidden: use the URL printed in the console");
+				final boolean get = "GET".equals(exchange.getRequestMethod());
+				// The page and its texts contain nothing private, they are needed to explain that the token is missing
+				if (get && path.equals("/")) {
+					send(exchange, 200, "text/html", page());
+				} else if (get && path.equals("/api/messages")) {
+					sendJson(exchange, messages.all());
+				} else if (!token.equals(exchange.getRequestHeaders().getFirst("X-Token"))) {
+					send(exchange, 403, "text/plain", messages.get("ui.forbidden"));
 				} else if ("GET".equals(exchange.getRequestMethod())) {
 					get(exchange, path, query, messages);
 				} else if ("POST".equals(exchange.getRequestMethod())) {
@@ -87,8 +110,7 @@ class WebServer {
 
 	private void get(HttpExchange exchange, String path, Map<String, String> query, Messages messages) throws IOException {
 		switch (path) {
-			case "/" -> send(exchange, 200, "text/html", page());
-			case "/api/messages" -> sendJson(exchange, messages.all());
+			case "/api/pages" -> sendJson(exchange, Map.of("active", hasActivePage(PAGE_TIMEOUT)));
 			case "/api/configs" -> sendJson(exchange, store.names());
 			case "/api/config" -> sendJson(exchange, describe(store.load(query.get("name"))));
 			case "/api/servers" -> {
@@ -98,7 +120,13 @@ class WebServer {
 				sendJson(exchange, MavenSettings.serverIds(MavenSettings.file(config)));
 			}
 			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config")), messages));
-			case "/api/state" -> sendJson(exchange, publisher.state());
+			case "/api/state" -> {
+				lastPageRequest = System.nanoTime();
+				final Map<String, Object> state = new LinkedHashMap<>(publisher.state());
+				// Lets a page know that it has to be reloaded after an update of the application
+				state.put("page", Integer.toHexString(page().hashCode()));
+				sendJson(exchange, state);
+			}
 			default -> send(exchange, 404, "text/plain", "Not found");
 		}
 	}
@@ -108,6 +136,12 @@ class WebServer {
 		switch (path) {
 			case "/api/config/save" -> save(form);
 			case "/api/config/delete" -> store.delete(form.get("name"));
+			case "/api/detect" -> {
+				final Detector.Result result = Detector.detect(new Config("detect", form));
+				sendJson(exchange, Map.of("added", result.added(), "duplicates", result.duplicates(),
+						"unsupported", result.unsupported()));
+				return;
+			}
 			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
 					// Directory names may contain commas, but not new lines
 					Arrays.asList(form.getOrDefault("projects", "").split("\n")), messages);
@@ -139,13 +173,19 @@ class WebServer {
 		if (previous != null) {
 			values.putAll(store.load(previous).values());
 		}
-		Config.EDITABLE.forEach(key -> values.put(key, form.getOrDefault(key, "")));
+		// A key that is not sent keeps its value
+		Config.EDITABLE.stream().filter(form::containsKey).forEach(key -> values.put(key, form.get(key)));
 		store.save(new Config(form.getOrDefault("name", "").trim(), values), previous);
 	}
 
 	private static Map<String, Object> describe(Config config) {
 		final Map<String, Object> values = new LinkedHashMap<>();
 		Config.EDITABLE.forEach(key -> values.put(key, config.get(key, "")));
+		// The effective criteria, including the default ones
+		final SelectionCriteria criteria = SelectionCriteria.of(config);
+		values.put(SelectionCriteria.BRANCHES, String.join(",", criteria.branches()));
+		values.put(SelectionCriteria.COMMITTED, String.valueOf(criteria.committed()));
+		values.put(SelectionCriteria.PUSHED, String.valueOf(criteria.pushed()));
 		return Map.of("name", config.name(), "title", config.title(), "values", values);
 	}
 

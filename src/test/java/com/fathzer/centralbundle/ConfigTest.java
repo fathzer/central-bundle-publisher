@@ -29,8 +29,9 @@ class ConfigTest {
 	@Test
 	void saveRenameAndDelete() throws IOException {
 		final ConfigStore store = new ConfigStore(dir.resolve("store"));
-		store.save(new Config("first", Map.of("title", "Été", "settings", " ")), null);
-		assertEquals(Map.of("title", "Été"), store.load("first").values());
+		store.save(new Config("first", Map.of("title", "Été", "settings", " ", "select.branches", "")), null);
+		// Blank values are removed, except the list of branches
+		assertEquals(Map.of("title", "Été", "select.branches", ""), store.load("first").values());
 		store.save(new Config("other", Map.of()), null);
 		assertThrows(UserException.class, () -> store.save(new Config("other", Map.of()), "first"));
 		store.save(new Config("second", store.load("first").values()), "first");

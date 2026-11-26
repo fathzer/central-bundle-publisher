@@ -8,7 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#sky)"/>
-  <!-- Five artifacts... -->
+  <!-- Many artifacts... -->
   <g fill="none" stroke-width="30" stroke-linecap="round">
     <path d="M76 410 C76 330 232 350 232 270" stroke="#f472b6"/>
     <path d="M166 410 C166 345 244 345 244 270" stroke="#fbbf24"/>
@@ -29,6 +29,6 @@
   <g font-family="Ubuntu, 'Segoe UI', Helvetica, Arial, sans-serif">
     <text x="530" y="270" font-size="68" font-weight="700" fill="#fff">Central Bundle</text>
     <text x="530" y="352" font-size="68" font-weight="700" fill="#fff">Publisher</text>
-    <text x="532" y="432" font-size="38" fill="#a5b4fc">Five artifacts, one deployment.</text>
+    <text x="532" y="432" font-size="38" fill="#a5b4fc">Many artifacts, one deployment.</text>
   </g>
 </svg>

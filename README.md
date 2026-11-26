@@ -1,6 +1,6 @@
 # <img src="src/main/resources/com/fathzer/centralbundle/icon.svg" alt="" width="48" align="top"> central-bundle-publisher
 
-**Five artifacts, one deployment.**
+**Many artifacts, one deployment.**
 
 Maven Central limits how many deployments you can make each month. If your library is split into several repositories,
 one change in its core can eat most of that quota, and the usual way out is to merge everything into a multi-module
@@ -18,7 +18,8 @@ It's a single executable jar with a local web page.
 
 ## Requirements
 
-- Java 17+, Maven, git and GPG.
+- Java 17+, Maven and GPG.
+- git is optional: it is only used to show the state of the projects and by the **Ready to publish** button.
 - Projects ready to be published to Maven Central: their build attaches sources and javadoc, and signs the artifacts.
 - A Central Portal token, allowed to publish in the namespaces of all the selected projects.
 
@@ -46,6 +47,8 @@ It's a single executable jar with a local web page.
 
 **Other**
 
+- git is the only recognized version control system. Projects that use another one can be published, but not checked
+  by their branch or state.
 - A deployment is a whole: if one component fails the validation, nothing is published.
 - Only tested on Linux.
 
@@ -69,13 +72,17 @@ Or, with [JBang](https://www.jbang.dev), install it as the `bundle-publisher` co
 jbang app install --name bundle-publisher com.fathzer:central-bundle-publisher:0.0.1
 ```
 
-The page opens in the browser. Its URL, printed in the console, contains the access token.
-Launching the application again while it is running just reopens its page. Use the **Quit** button to stop it.
+The page opens in the browser. Then you can bookmark `http://127.0.0.1:8642/`. Use the **Quit** button to stop the
+application: an open page reconnects by itself when you launch it again, and no other one is opened.
+
+The page needs an access token, that it receives from the URL printed in the console and then remembers.
+The same token is used at each launch.
 
 | Option | Effect |
 |---|---|
-| `--port <port>` | Port of the local server (default: 8642, or a free one if it is busy), ignored if the application is already running |
+| `--port <port>` | Port of the local server (default: 8642, or a free one if it is busy, where bookmarks don't work), ignored if the application is already running |
 | `--no-browser` | Don't open the browser |
+| `--new-token` | Replace the access token, ignored if the application is already running |
 | `--import <file>` | Add a properties file to the configurations, such as [examples/sync4j.properties](examples/sync4j.properties) |
 
 ## Build from the sources
@@ -88,8 +95,9 @@ The jar is `target/central-bundle-publisher.jar`.
 
 ## Usage
 
-1. Choose or create a configuration.
-2. Select the projects to publish and click **Build**. Each one is built with `mvn clean install`,
+1. Choose or create a configuration. In the editor, **Detect** fills the list of projects (see [below](#detecting-the-projects)).
+2. Select the projects to publish, one by one or with the **All**, **None** and **Ready to publish** buttons,
+   and click **Build**. Each one is built with `mvn clean install`,
    in dependency order, and its signed artifacts are copied to a local directory with `maven-deploy-plugin`.
    The Maven `deploy` phase is never run, so nothing is uploaded. The directories are then zipped into one bundle.
 3. Click **Send to Central**. The merged bundle is uploaded in one request.
@@ -98,6 +106,18 @@ The jar is `target/central-bundle-publisher.jar`.
 The page is available in English and French. It follows the language of the browser, and can be changed at the top of it.
 To add a language, add a `messages_xx.properties` file next to
 [messages.properties](src/main/resources/com/fathzer/centralbundle/messages.properties) and an option in the page.
+
+## Detecting the projects
+
+**Detect** looks for a `pom.xml` in the direct subdirectories of the base directory, and appends the projects it finds to
+the list. Nothing is removed from the list, and nothing is saved before you save the configuration.
+
+- The projects can be filtered by groupId (sub-groups included), and included or excluded with patterns such as
+  `sync4j*`, applied to the directory name and the artifactId.
+- Multi-module projects, projects whose version is not written in their pom and projects that skip the deployment are
+  reported and not added.
+- An artifact found in several directories, such as two clones, is reported and none of them is added.
+- Only the poms are read: check that the detected projects are meant to be published.
 
 ## Configurations
 
@@ -112,6 +132,24 @@ They are properties files stored in `~/.config/central-bundle-publisher` (`%APPD
 | `server.id` | Server of the settings that holds the Central Portal token (optional if there's only one) |
 | `bundle.dir` | Directory of the merged `bundle.zip` (default: `~/.cache/central-bundle-publisher/<configuration>`) |
 | `mvn.args` | Additional Maven arguments |
+| `detect.groups`, `detect.include`, `detect.exclude` | Filters of **Detect**, separated by commas |
+| `select.branches` | Branches accepted by **Ready to publish**, separated by commas (default: `main,master`, empty: any) |
+| `select.committed` | `false` lets **Ready to publish** check projects with uncommitted changes |
+| `select.pushed` | `false` lets **Ready to publish** check projects with unpushed commits or no upstream branch |
+
+The page can hide:
+
+- the projects that are **not publishable**: version already published, SNAPSHOT version, or project that can't be read;
+- the projects that are **up to date**: their version is published and they satisfy the three criteria, so a published
+  project with pending changes or on another branch stays visible;
+- the projects that are on **another branch** than the accepted ones (projects that are not under git stay visible).
+
+A hidden project is unchecked. Commits made after a publication are not detected if the version is unchanged: it is
+often harmless (README, workflows), but it may be code that still needs to be released.
+
+**Ready to publish** checks the unpublished versions that satisfy these three criteria. A criterion that can't be
+verified is not satisfied: to check projects that are not under git, empty the branches and disable the two others.
+Unpushed commits are detected from the last exchange with the remote, no `git fetch` is run.
 
 These keys can only be set by editing the file: `mvn` (Maven command), `central.url` (portal, which receives the
 credentials) and `repository.url` (repository where published versions are searched).
@@ -121,5 +159,6 @@ credentials) and `repository.url` (repository where published versions are searc
 - The sources of the local directories are published, as they are: check the branch and the uncommitted changes shown in the page.
 - The build also installs the artifacts in the local Maven repository (`~/.m2`).
 - GPG asks for the passphrase through its usual agent (pinentry).
-- The server only listens on 127.0.0.1 and requires the token of the URL. While it is running, this URL is stored in the
-  cache directory, in a file that only you can read.
+- The server only listens on 127.0.0.1, and every action requires the access token. The token is stored in the
+  configuration directory, and while the application is running its URL is stored in the cache directory. Only you can
+  read these files. The browser also remembers the token: use `--new-token` if you think it has leaked.

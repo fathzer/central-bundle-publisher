@@ -13,15 +13,14 @@
 	<name>central-bundle-publisher</name>
 	<description>Publishes several Maven projects to Maven Central as a single deployment</description>
 
-	<url>https://github.com/sync4j/sync4j-deployement</url>
+	<url>https://github.com/fathzer/central-bundle-publisher</url>
 
 	<scm>
-		<url>https://github.com/sync4j/sync4j-deployement.git</url>
-		<connection>https://github.com/sync4j/sync4j-deployement.git</connection>
+		<url>https://github.com/fathzer/central-bundle-publisher.git</url>
+		<connection>https://github.com/fathzer/central-bundle-publisher.git</connection>
 	</scm>
 
 	<properties>
-		<sonar.organization>sync4j</sonar.organization>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<maven.compiler.release>17</maven.compiler.release>
 	</properties>
