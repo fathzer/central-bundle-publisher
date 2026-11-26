@@ -30,7 +30,6 @@ It's a single executable jar with a local web page.
 - One module per project directory: multi-module projects are not supported.
 - The version must be written literally in the pom: neither inherited from the parent, nor a property such as `${revision}`.
 - Releases only: SNAPSHOT versions can't be part of a bundle.
-- Projects must not skip `maven-deploy-plugin` (`maven.deploy.skip`).
 
 **Build order**
 
@@ -158,6 +157,9 @@ credentials) and `repository.url` (repository where published versions are searc
 
 - The sources of the local directories are published, as they are: check the branch and the uncommitted changes shown in the page.
 - The build also installs the artifacts in the local Maven repository (`~/.m2`).
+- A project that skips the deployment (`maven.deploy.skip`, or the `skip` option of `maven-deploy-plugin`) is respected:
+  nothing is produced for it and the creation of the bundle stops. **Detect** only sees this when the property is in the
+  pom of the project itself.
 - GPG asks for the passphrase through its usual agent (pinentry).
 - The server only listens on 127.0.0.1, and every action requires the access token. The token is stored in the
   configuration directory, and while the application is running its URL is stored in the cache directory. Only you can
