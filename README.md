@@ -1,6 +1,6 @@
 # <img src="src/main/resources/com/fathzer/centralbundle/icon.svg" alt="" width="48" align="top"> central-bundle-publisher
 
-**Five artifacts, one deployment.**
+**Many artifacts, one deployment.**
 
 Maven Central limits how many deployments you can make each month. If your library is split into several repositories,
 one change in its core can eat most of that quota, and the usual way out is to merge everything into a multi-module
