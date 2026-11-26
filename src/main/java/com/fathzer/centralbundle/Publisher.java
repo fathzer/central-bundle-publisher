@@ -53,6 +53,9 @@ class Publisher {
 				result.put("latest", central.latestPublished(p));
 				final GitState git = GitState.read(dir);
 				result.put("git", git.describe(messages));
+				result.put("otherBranch", criteria.isOtherBranch(git));
+				// Nothing to do: published, and nothing pending according to the criteria
+				result.put("upToDate", Boolean.TRUE.equals(published) && criteria.accepts(git));
 				result.put("ready", Boolean.FALSE.equals(published) && !p.isSnapshot() && criteria.accepts(git));
 			} catch (UserException e) {
 				result.put("error", e.getMessage(messages));

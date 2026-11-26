@@ -136,6 +136,12 @@ class WebServer {
 		switch (path) {
 			case "/api/config/save" -> save(form);
 			case "/api/config/delete" -> store.delete(form.get("name"));
+			case "/api/detect" -> {
+				final Detector.Result result = Detector.detect(new Config("detect", form));
+				sendJson(exchange, Map.of("added", result.added(), "duplicates", result.duplicates(),
+						"unsupported", result.unsupported()));
+				return;
+			}
 			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
 					// Directory names may contain commas, but not new lines
 					Arrays.asList(form.getOrDefault("projects", "").split("\n")), messages);

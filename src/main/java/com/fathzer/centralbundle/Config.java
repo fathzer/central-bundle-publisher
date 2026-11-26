@@ -10,7 +10,8 @@ import java.util.TreeMap;
 record Config(String name, Map<String, String> values) {
 	/** The keys that can be modified in the web page. The others can only be modified in the file. */
 	static final List<String> EDITABLE = List.of("title", "base.dir", "projects", "server.id", "settings", "bundle.dir", "mvn.args",
-			SelectionCriteria.BRANCHES, SelectionCriteria.COMMITTED, SelectionCriteria.PUSHED);
+			SelectionCriteria.BRANCHES, SelectionCriteria.COMMITTED, SelectionCriteria.PUSHED,
+			Detector.GROUPS, Detector.INCLUDE, Detector.EXCLUDE);
 
 	/** The directory relative paths start from when base.dir is not set. */
 	static final String DEFAULT_BASE_DIR = "~/git";
@@ -55,16 +56,18 @@ record Config(String name, Map<String, String> values) {
 		return value == null ? null : resolve(value);
 	}
 
-	private Path resolve(String value) {
-		Path result = expand(value);
+	/** The absolute directory relative paths start from. */
+	Path baseDirectory() {
+		final Path result = expand(get("base.dir", DEFAULT_BASE_DIR));
 		if (!result.isAbsolute()) {
-			final Path base = expand(get("base.dir", DEFAULT_BASE_DIR));
-			if (!base.isAbsolute()) {
-				throw new UserException("error.config.relativeBase", base);
-			}
-			result = base.resolve(result);
+			throw new UserException("error.config.relativeBase", result);
 		}
 		return result.normalize();
+	}
+
+	private Path resolve(String value) {
+		final Path result = expand(value);
+		return (result.isAbsolute() ? result : baseDirectory().resolve(result)).normalize();
 	}
 
 	/** Replaces a leading ~ by the user's home directory. */

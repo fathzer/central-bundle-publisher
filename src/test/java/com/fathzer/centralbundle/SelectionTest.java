@@ -40,6 +40,16 @@ class SelectionTest {
 	}
 
 	@Test
+	void otherBranches() {
+		final SelectionCriteria criteria = SelectionCriteria.of(new Config("c", Map.of()));
+		assertTrue(criteria.isOtherBranch(parse("## dev")));
+		assertFalse(criteria.isOtherBranch(parse("## main", " M a")));
+		// Not under git is not the same as being on another branch
+		assertFalse(criteria.isOtherBranch(new GitState(null, false, false, false, "git.none")));
+		assertFalse(SelectionCriteria.of(new Config("c", Map.of("select.branches", ""))).isOtherBranch(parse("## dev")));
+	}
+
+	@Test
 	void withoutCriteriaEverythingIsAccepted() {
 		final SelectionCriteria criteria = SelectionCriteria.of(new Config("c",
 				Map.of("select.branches", "", "select.committed", "false", "select.pushed", "false")));

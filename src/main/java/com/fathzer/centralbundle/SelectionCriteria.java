@@ -23,6 +23,11 @@ record SelectionCriteria(List<String> branches, boolean committed, boolean pushe
 		return new SelectionCriteria(branches, !"false".equals(config.get(COMMITTED)), !"false".equals(config.get(PUSHED)));
 	}
 
+	/** @return true if the project is known to be on a branch that is not accepted */
+	boolean isOtherBranch(GitState git) {
+		return !branches.isEmpty() && git.branch() != null && !branches.contains(git.branch());
+	}
+
 	boolean accepts(GitState git) {
 		return (branches.isEmpty() || git.branch() != null && branches.contains(git.branch()))
 				&& (!committed || git.committed())

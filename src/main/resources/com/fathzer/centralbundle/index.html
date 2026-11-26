@@ -56,6 +56,7 @@
 		font-size: .85rem; color: var(--muted); }
 	.selection button { font-size: .8rem; padding: .25rem .6rem; }
 	.selection + table { margin-top: .5rem; }
+	.hiding { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-left: auto; }
 	table { border-collapse: separate; border-spacing: 0; width: 100%; margin-top: 1.25rem; background: var(--surface);
 		border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 	th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--border); }
@@ -67,6 +68,9 @@
 	legend { font-weight: 600; padding: 0 .4rem; }
 	fieldset > label { padding-top: .45rem; }
 	.check { display: block; margin-top: .4rem; }
+	.label { padding-top: .45rem; }
+	.filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+	#detected { white-space: pre-line; color: var(--text); }
 	fieldset input, fieldset textarea { box-sizing: border-box; max-width: 100%; }
 	.actions { grid-column: 2; display: flex; gap: .5rem; }
 	.actions .danger { margin-left: auto; }
@@ -104,6 +108,17 @@
 		<span><input id="base" name="base.dir" size="60" placeholder="~/git"><small data-i18n="ui.base.help"></small></span>
 		<label for="list" data-i18n="ui.projects"></label>
 		<span><textarea id="list" name="projects" rows="8" cols="60" required></textarea><small data-i18n="ui.projects.help"></small></span>
+		<span class="label" data-i18n="ui.detect"></span>
+		<span>
+			<span class="filters">
+				<label><span data-i18n="ui.detect.groups"></span> <input name="detect.groups" size="18" placeholder="com.example"></label>
+				<label><span data-i18n="ui.detect.include"></span> <input name="detect.include" size="14"></label>
+				<label><span data-i18n="ui.detect.exclude"></span> <input name="detect.exclude" size="14"></label>
+				<button type="button" id="detect" data-i18n="ui.detect.button"></button>
+			</span>
+			<small data-i18n="ui.detect.help"></small>
+			<small id="detected" role="status"></small>
+		</span>
 		<label for="settings">settings.xml</label>
 		<span><input id="settings" name="settings" size="60" placeholder="~/.m2/settings.xml"><small data-i18n="ui.settings.help"></small></span>
 		<label for="server" data-i18n="ui.server"></label>
@@ -131,6 +146,13 @@
 		<button id="select-all" data-i18n="ui.select.all"></button>
 		<button id="select-none" data-i18n="ui.select.none"></button>
 		<button id="select-ready" data-i18n="ui.select.ready"></button>
+		<span class="hiding">
+			<span data-i18n="ui.hide"></span>
+			<label data-i18n-label="ui.hide.unpublishable.help"><input type="checkbox" id="hide-unpublishable"> <span data-i18n="ui.hide.unpublishable"></span></label>
+			<label id="hide-uptodate-label"><input type="checkbox" id="hide-uptodate"> <span data-i18n="ui.hide.uptodate"></span> <span aria-hidden="true">ⓘ</span></label>
+			<label id="hide-branches-label"><input type="checkbox" id="hide-branches"> <span data-i18n="ui.hide.branches"></span></label>
+			<span id="hidden-count" role="status"></span>
+		</span>
 	</div>
 	<table>
 		<thead><tr><th></th><th>Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th></tr></thead>
@@ -232,20 +254,42 @@ async function selectConfig() {
 	$('projects').replaceChildren();
 	const config = await call('/api/config?' + query({name}));
 	$('title').textContent = document.title = config.title;
-	$('select-ready').title = describeCriteria(config.values);
+	$('select-ready').title = describeCriteria('ui.select.ready.help', config.values);
+	$('hide-uptodate-label').title = text('ui.hide.uptodate.help', describeCriteria('ui.hide.uptodate.criteria', config.values));
+	const branches = config.values['select.branches'].replaceAll(',', ', ');
+	$('hide-branches-label').title = branches ? text('ui.hide.branches.help', branches) : '';
+	// Without a list of branches, there is no "other" branch
+	$('hide-branches-label').hidden = !branches;
 	await loadProjects();
 }
 
-/** Explains what the "ready to publish" button checks. */
-function describeCriteria(values) {
-	const criteria = [text('ui.select.ready.help')];
+/** Lists the criteria of a configuration, after what they apply to. */
+function describeCriteria(subject, values) {
+	const criteria = [text(subject)];
 	if (values['select.branches']) criteria.push(text('ui.criteria.branches', values['select.branches'].replaceAll(',', ', ')));
 	if (values['select.committed'] === 'true') criteria.push(text('ui.criteria.committed'));
 	if (values['select.pushed'] === 'true') criteria.push(text('ui.criteria.pushed'));
 	return criteria.join(', ');
 }
 
+/** Hides the filtered out projects. They are unchecked: nothing invisible is published. */
+function applyFilters() {
+	let count = 0;
+	for (const row of $('projects').rows) {
+		const hide = $('hide-unpublishable').checked && row.dataset.unpublishable === 'true'
+			|| $('hide-uptodate').checked && row.dataset.upToDate === 'true'
+			|| $('hide-branches').checked && row.dataset.otherBranch === 'true';
+		row.hidden = hide;
+		if (hide) {
+			count++;
+			row.querySelector('input').checked = false;
+		}
+	}
+	$('hidden-count').textContent = count ? text('ui.hide.count', count) : '';
+}
+
 function message(content) {
+	$('hidden-count').textContent = '';
 	$('projects').replaceChildren();
 	const td = $('projects').insertRow().insertCell();
 	td.colSpan = 6;
@@ -268,6 +312,7 @@ async function loadProjects() {
 	if (request !== loading) return;
 	$('projects').replaceChildren();
 	projects.forEach((p, index) => addProject(p, index, checked));
+	applyFilters();
 }
 
 function addProject(p, index, checked) {
@@ -280,7 +325,10 @@ function addProject(p, index, checked) {
 	box.disabled = Boolean(p.error) || p.published === true || p.version.endsWith('-SNAPSHOT');
 	box.checked = !box.disabled && checked.has(p.id);
 	box.dataset.ready = p.ready;
+	row.dataset.upToDate = p.upToDate === true;
+	row.dataset.otherBranch = p.otherBranch === true;
 	if (box.disabled) row.className = 'disabled';
+	row.dataset.unpublishable = box.disabled;
 	cell(box);
 	if (p.error) {
 		cell(p.id);
@@ -316,6 +364,7 @@ async function openEditor(name) {
 	editedName = name;
 	$('delete').hidden = !name; // A new configuration can't be deleted
 	$('editor').reset();
+	$('detected').textContent = '';
 	let values = {};
 	if (name) {
 		values = (await call('/api/config?' + query({name}))).values;
@@ -334,6 +383,20 @@ async function openEditor(name) {
 	$('editor').hidden = false;
 	$('main').hidden = true;
 	await loadServers(values['server.id']);
+}
+
+/** Adds the detected projects to the list, which is only saved with the configuration. */
+async function detect() {
+	const result = await call('/api/detect', new URLSearchParams(new FormData($('editor'))));
+	if (result.added.length) {
+		$('list').value = [$('list').value.trim(), ...result.added].filter(line => line).join('\n');
+	}
+	const report = [result.added.length ? text('ui.detect.added', result.added.join(', ')) : text('ui.detect.none')];
+	for (const [artifact, dirs] of Object.entries(result.duplicates)) {
+		report.push(text('ui.detect.duplicate', artifact, dirs.join(', ')));
+	}
+	if (result.unsupported.length) report.push(text('ui.detect.unsupported', result.unsupported.join(', ')));
+	$('detected').textContent = report.join('\n');
 }
 
 function closeEditor() {
@@ -402,16 +465,33 @@ function showState() {
 
 /** Checks the selectable projects that match a condition, and unchecks the others. */
 function select(condition) {
-	for (const box of document.querySelectorAll('#projects input:enabled')) box.checked = condition(box);
+	for (const box of document.querySelectorAll('#projects tr:not([hidden]) input:enabled')) box.checked = condition(box);
 }
 
 $('select-all').onclick = () => select(() => true);
 $('select-none').onclick = () => select(() => false);
 $('select-ready').onclick = () => select(box => box.dataset.ready === 'true');
+for (const id of ['hide-unpublishable', 'hide-uptodate', 'hide-branches']) {
+	$(id).checked = stored(id) === 'true';
+	$(id).onchange = () => {
+		store(id, $(id).checked);
+		applyFilters();
+	};
+}
 $('config').onchange = () => attempt(selectConfig);
 $('new').onclick = () => attempt(() => openEditor(null));
 $('edit').onclick = () => attempt(() => openEditor($('config').value));
 $('cancel').onclick = () => attempt(async () => closeEditor());
+$('detect').onclick = () => attempt(detect);
+// Enter in a filter detects instead of saving the configuration
+for (const input of document.querySelectorAll('input[name^="detect."]')) {
+	input.onkeydown = event => {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			attempt(detect);
+		}
+	};
+}
 $('settings').onchange = () => attempt(() => loadServers($('server').value));
 $('editor').onsubmit = event => {
 	event.preventDefault();

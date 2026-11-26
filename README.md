@@ -95,7 +95,7 @@ The jar is `target/central-bundle-publisher.jar`.
 
 ## Usage
 
-1. Choose or create a configuration.
+1. Choose or create a configuration. In the editor, **Detect** fills the list of projects (see [below](#detecting-the-projects)).
 2. Select the projects to publish, one by one or with the **All**, **None** and **Ready to publish** buttons,
    and click **Build**. Each one is built with `mvn clean install`,
    in dependency order, and its signed artifacts are copied to a local directory with `maven-deploy-plugin`.
@@ -106,6 +106,18 @@ The jar is `target/central-bundle-publisher.jar`.
 The page is available in English and French. It follows the language of the browser, and can be changed at the top of it.
 To add a language, add a `messages_xx.properties` file next to
 [messages.properties](src/main/resources/com/fathzer/centralbundle/messages.properties) and an option in the page.
+
+## Detecting the projects
+
+**Detect** looks for a `pom.xml` in the direct subdirectories of the base directory, and appends the projects it finds to
+the list. Nothing is removed from the list, and nothing is saved before you save the configuration.
+
+- The projects can be filtered by groupId (sub-groups included), and included or excluded with patterns such as
+  `sync4j*`, applied to the directory name and the artifactId.
+- Multi-module projects, projects whose version is not written in their pom and projects that skip the deployment are
+  reported and not added.
+- An artifact found in several directories, such as two clones, is reported and none of them is added.
+- Only the poms are read: check that the detected projects are meant to be published.
 
 ## Configurations
 
@@ -120,9 +132,20 @@ They are properties files stored in `~/.config/central-bundle-publisher` (`%APPD
 | `server.id` | Server of the settings that holds the Central Portal token (optional if there's only one) |
 | `bundle.dir` | Directory of the merged `bundle.zip` (default: `~/.cache/central-bundle-publisher/<configuration>`) |
 | `mvn.args` | Additional Maven arguments |
+| `detect.groups`, `detect.include`, `detect.exclude` | Filters of **Detect**, separated by commas |
 | `select.branches` | Branches accepted by **Ready to publish**, separated by commas (default: `main,master`, empty: any) |
 | `select.committed` | `false` lets **Ready to publish** check projects with uncommitted changes |
 | `select.pushed` | `false` lets **Ready to publish** check projects with unpushed commits or no upstream branch |
+
+The page can hide:
+
+- the projects that are **not publishable**: version already published, SNAPSHOT version, or project that can't be read;
+- the projects that are **up to date**: their version is published and they satisfy the three criteria, so a published
+  project with pending changes or on another branch stays visible;
+- the projects that are on **another branch** than the accepted ones (projects that are not under git stay visible).
+
+A hidden project is unchecked. Commits made after a publication are not detected if the version is unchanged: it is
+often harmless (README, workflows), but it may be code that still needs to be released.
 
 **Ready to publish** checks the unpublished versions that satisfy these three criteria. A criterion that can't be
 verified is not satisfied: to check projects that are not under git, empty the branches and disable the two others.
