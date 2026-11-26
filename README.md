@@ -18,7 +18,8 @@ It's a single executable jar with a local web page.
 
 ## Requirements
 
-- Java 17+, Maven, git and GPG.
+- Java 17+, Maven and GPG.
+- git is optional: it is only used to show the state of the projects and by the **Ready to publish** button.
 - Projects ready to be published to Maven Central: their build attaches sources and javadoc, and signs the artifacts.
 - A Central Portal token, allowed to publish in the namespaces of all the selected projects.
 
@@ -46,6 +47,8 @@ It's a single executable jar with a local web page.
 
 **Other**
 
+- git is the only recognized version control system. Projects that use another one can be published, but not checked
+  by their branch or state.
 - A deployment is a whole: if one component fails the validation, nothing is published.
 - Only tested on Linux.
 
@@ -89,7 +92,8 @@ The jar is `target/central-bundle-publisher.jar`.
 ## Usage
 
 1. Choose or create a configuration.
-2. Select the projects to publish and click **Build**. Each one is built with `mvn clean install`,
+2. Select the projects to publish, one by one or with the **All**, **None** and **Ready to publish** buttons,
+   and click **Build**. Each one is built with `mvn clean install`,
    in dependency order, and its signed artifacts are copied to a local directory with `maven-deploy-plugin`.
    The Maven `deploy` phase is never run, so nothing is uploaded. The directories are then zipped into one bundle.
 3. Click **Send to Central**. The merged bundle is uploaded in one request.
@@ -112,6 +116,13 @@ They are properties files stored in `~/.config/central-bundle-publisher` (`%APPD
 | `server.id` | Server of the settings that holds the Central Portal token (optional if there's only one) |
 | `bundle.dir` | Directory of the merged `bundle.zip` (default: `~/.cache/central-bundle-publisher/<configuration>`) |
 | `mvn.args` | Additional Maven arguments |
+| `select.branches` | Branches accepted by **Ready to publish**, separated by commas (default: `main,master`, empty: any) |
+| `select.committed` | `false` lets **Ready to publish** check projects with uncommitted changes |
+| `select.pushed` | `false` lets **Ready to publish** check projects with unpushed commits or no upstream branch |
+
+**Ready to publish** checks the unpublished versions that satisfy these three criteria. A criterion that can't be
+verified is not satisfied: to check projects that are not under git, empty the branches and disable the two others.
+Unpushed commits are detected from the last exchange with the remote, no `git fetch` is run.
 
 These keys can only be set by editing the file: `mvn` (Maven command), `central.url` (portal, which receives the
 credentials) and `repository.url` (repository where published versions are searched).

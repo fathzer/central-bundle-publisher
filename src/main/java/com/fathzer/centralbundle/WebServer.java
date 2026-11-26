@@ -139,13 +139,19 @@ class WebServer {
 		if (previous != null) {
 			values.putAll(store.load(previous).values());
 		}
-		Config.EDITABLE.forEach(key -> values.put(key, form.getOrDefault(key, "")));
+		// A key that is not sent keeps its value
+		Config.EDITABLE.stream().filter(form::containsKey).forEach(key -> values.put(key, form.get(key)));
 		store.save(new Config(form.getOrDefault("name", "").trim(), values), previous);
 	}
 
 	private static Map<String, Object> describe(Config config) {
 		final Map<String, Object> values = new LinkedHashMap<>();
 		Config.EDITABLE.forEach(key -> values.put(key, config.get(key, "")));
+		// The effective criteria, including the default ones
+		final SelectionCriteria criteria = SelectionCriteria.of(config);
+		values.put(SelectionCriteria.BRANCHES, String.join(",", criteria.branches()));
+		values.put(SelectionCriteria.COMMITTED, String.valueOf(criteria.committed()));
+		values.put(SelectionCriteria.PUSHED, String.valueOf(criteria.pushed()));
 		return Map.of("name", config.name(), "title", config.title(), "values", values);
 	}
 

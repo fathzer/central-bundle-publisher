@@ -9,7 +9,8 @@ import java.util.TreeMap;
 /** A named set of properties that describes what to publish. */
 record Config(String name, Map<String, String> values) {
 	/** The keys that can be modified in the web page. The others can only be modified in the file. */
-	static final List<String> EDITABLE = List.of("title", "base.dir", "projects", "server.id", "settings", "bundle.dir", "mvn.args");
+	static final List<String> EDITABLE = List.of("title", "base.dir", "projects", "server.id", "settings", "bundle.dir", "mvn.args",
+			SelectionCriteria.BRANCHES, SelectionCriteria.COMMITTED, SelectionCriteria.PUSHED);
 
 	/** The directory relative paths start from when base.dir is not set. */
 	static final String DEFAULT_BASE_DIR = "~/git";
@@ -17,7 +18,8 @@ record Config(String name, Map<String, String> values) {
 	Config {
 		final Map<String, String> cleaned = new TreeMap<>();
 		values.forEach((k, v) -> {
-			if (v != null && !v.isBlank()) {
+			// An empty list of branches means "any branch": it differs from an absent one, which means the default branches
+			if (v != null && (!v.isBlank() || SelectionCriteria.BRANCHES.equals(k))) {
 				cleaned.put(k, v.trim());
 			}
 		});

@@ -5,36 +5,90 @@
 <title>Central Bundle Publisher</title>
 <link rel="icon" type="image/svg+xml" href="{icon}">
 <style>
-	:root { color-scheme: light dark; }
-	body { font-family: system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem; }
-	header { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-	header h1 { margin: 0 auto 0 0; }
-	header button, header select { padding: .3rem .5rem; }
-	table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-	th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #8886; }
-	tr.disabled { color: GrayText; }
-	button, select { padding: .4rem 1rem; }
-	fieldset { margin-top: 1rem; display: grid; grid-template-columns: max-content 1fr; gap: .6rem; align-items: start; }
-	fieldset input, fieldset textarea { font: inherit; padding: .3rem; }
-	fieldset div { grid-column: 2; }
-	small { display: block; color: GrayText; }
-	pre { background: #8882; padding: .6rem; height: 24rem; overflow: auto; font-size: .8rem; }
-	#error { color: #d33; }
+	:root {
+		color-scheme: light dark;
+		--background: #f7f7fb;
+		--surface: #fff;
+		--text: #1c1b2e;
+		--muted: #6b6a80;
+		--border: #d9d8e6;
+		--accent: #4f46e5;
+		--accent-hover: #4338ca;
+		--on-accent: #fff;
+		--danger: #c62828;
+		--shadow: 0 1px 2px #1c1b2e1a;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--background: #121220;
+			--surface: #1d1c30;
+			--text: #ecebf7;
+			--muted: #9d9bb8;
+			--border: #35334f;
+			--accent: #6366f1;
+			--accent-hover: #7c7ff5;
+			--danger: #ff7b72;
+			--shadow: 0 1px 2px #0006;
+		}
+	}
+	body { font-family: system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem;
+		background: var(--background); color: var(--text); }
+	[hidden] { display: none !important; }
+	header { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+	header h1 { margin: 0 auto 0 0; font-size: 1.6rem; }
+	.configuration { display: flex; gap: .5rem; align-items: center; padding: .4rem .5rem .4rem .75rem;
+		border: 1px solid var(--border); border-radius: 12px; }
+	button, select, input:not([type=checkbox]), textarea { font: inherit; font-size: .9rem; color: var(--text);
+		background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .4rem .7rem; }
+	button { font-weight: 500; box-shadow: var(--shadow); cursor: pointer;
+		transition: background-color .15s, border-color .15s, color .15s; }
+	button:hover:enabled, select:hover { border-color: var(--accent); }
+	button:hover:enabled { color: var(--accent); }
+	button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+	button.primary:hover:enabled { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+	button.danger { color: var(--danger); }
+	button.danger:hover:enabled { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+	button:disabled { opacity: .45; cursor: default; box-shadow: none; }
+	:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	input[type=checkbox] { accent-color: var(--accent); }
+	.selection { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: 1.25rem;
+		font-size: .85rem; color: var(--muted); }
+	.selection button { font-size: .8rem; padding: .25rem .6rem; }
+	.selection + table { margin-top: .5rem; }
+	table { border-collapse: separate; border-spacing: 0; width: 100%; margin-top: 1.25rem; background: var(--surface);
+		border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+	th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--border); }
+	th { font-size: .8rem; font-weight: 600; color: var(--muted); }
+	tbody tr:last-child td { border-bottom: none; }
+	tr.disabled { color: var(--muted); }
+	fieldset { margin-top: 1.25rem; padding: 1rem 1.25rem; display: grid; grid-template-columns: max-content 1fr; gap: .75rem;
+		align-items: start; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+	legend { font-weight: 600; padding: 0 .4rem; }
+	fieldset > label { padding-top: .45rem; }
+	.check { display: block; margin-top: .4rem; }
+	fieldset input, fieldset textarea { box-sizing: border-box; max-width: 100%; }
+	.actions { grid-column: 2; display: flex; gap: .5rem; }
+	.actions .danger { margin-left: auto; }
+	small { display: block; margin-top: .2rem; color: var(--muted); }
+	pre { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .75rem; height: 24rem;
+		overflow: auto; font-size: .8rem; }
+	#error { color: var(--danger); }
 </style>
 </head>
 <body>
 <header>
 	<img src="{icon}" alt="" width="40" height="40">
 	<h1 id="title">Central Bundle Publisher</h1>
-	<label><span data-i18n="ui.configuration"></span> <select id="config"></select></label>
-	<button id="new" data-i18n="ui.new"></button>
-	<button id="edit" data-i18n="ui.edit"></button>
-	<button id="delete" data-i18n="ui.delete"></button>
-	<button id="quit" data-i18n="ui.quit"></button>
+	<div class="configuration">
+		<label><span data-i18n="ui.configuration"></span> <select id="config"></select></label>
+		<button id="new" data-i18n="ui.new"></button>
+		<button id="edit" data-i18n="ui.edit"></button>
+	</div>
 	<select id="language" data-i18n-label="ui.language">
 		<option value="en">English</option>
 		<option value="fr">Français</option>
 	</select>
+	<button id="quit" data-i18n="ui.quit"></button>
 </header>
 <p id="error"></p>
 
@@ -57,21 +111,36 @@
 		<span><input id="bundle" name="bundle.dir" size="60"><small data-i18n="ui.bundleDir.help"></small></span>
 		<label for="args" data-i18n="ui.mavenArgs"></label>
 		<span><input id="args" name="mvn.args" size="60"></span>
-		<div><button data-i18n="ui.save"></button> <button type="button" id="cancel" data-i18n="ui.cancel"></button></div>
+		<label for="branches" data-i18n="ui.branches"></label>
+		<span><input id="branches" name="select.branches" size="40" value="main,master"><small data-i18n="ui.branches.help"></small>
+			<span class="check"><input type="checkbox" id="committed" name="select.committed" checked> <label for="committed" data-i18n="ui.committed"></label></span>
+			<span class="check"><input type="checkbox" id="pushed" name="select.pushed" checked> <label for="pushed" data-i18n="ui.pushed"></label></span>
+		</span>
+		<div class="actions">
+			<button class="primary" data-i18n="ui.save"></button>
+			<button type="button" id="cancel" data-i18n="ui.cancel"></button>
+			<button type="button" id="delete" class="danger" data-i18n="ui.delete"></button>
+		</div>
 	</fieldset>
 </form>
 
 <main id="main">
+	<div class="selection">
+		<span data-i18n="ui.select"></span>
+		<button id="select-all" data-i18n="ui.select.all"></button>
+		<button id="select-none" data-i18n="ui.select.none"></button>
+		<button id="select-ready" data-i18n="ui.select.ready"></button>
+	</div>
 	<table>
 		<thead><tr><th></th><th>Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th></tr></thead>
 		<tbody id="projects"></tbody>
 	</table>
 	<p>
-		<button id="build" data-i18n="ui.build"></button>
+		<button id="build" class="primary" data-i18n="ui.build"></button>
 		<button id="refresh" data-i18n="ui.refresh"></button>
 	</p>
 	<p>
-		<button id="publish" data-i18n="ui.publish" disabled></button>
+		<button id="publish" class="primary" data-i18n="ui.publish" disabled></button>
 		<label><input type="checkbox" id="automatic"> <span data-i18n="ui.automatic"></span></label>
 	</p>
 	<p id="ready"></p>
@@ -138,7 +207,7 @@ async function loadConfigs(selected) {
 	$('config').replaceChildren(...names.map(n => new Option(n, n)));
 	const wanted = selected ?? stored('config');
 	if (names.includes(wanted)) $('config').value = wanted;
-	$('edit').disabled = $('delete').disabled = names.length === 0;
+	$('edit').disabled = names.length === 0;
 	if (names.length === 0) {
 		await openEditor(null);
 	} else {
@@ -154,14 +223,24 @@ async function selectConfig() {
 	$('projects').replaceChildren();
 	const config = await call('/api/config?' + query({name}));
 	$('title').textContent = document.title = config.title;
+	$('select-ready').title = describeCriteria(config.values);
 	await loadProjects();
 }
 
-function message(text) {
+/** Explains what the "ready to publish" button checks. */
+function describeCriteria(values) {
+	const criteria = [text('ui.select.ready.help')];
+	if (values['select.branches']) criteria.push(text('ui.criteria.branches', values['select.branches'].replaceAll(',', ', ')));
+	if (values['select.committed'] === 'true') criteria.push(text('ui.criteria.committed'));
+	if (values['select.pushed'] === 'true') criteria.push(text('ui.criteria.pushed'));
+	return criteria.join(', ');
+}
+
+function message(content) {
 	$('projects').replaceChildren();
 	const td = $('projects').insertRow().insertCell();
 	td.colSpan = 6;
-	td.textContent = text;
+	td.textContent = content;
 }
 
 async function loadProjects() {
@@ -191,6 +270,7 @@ function addProject(p, index, checked) {
 	box.id = 'p-' + index;
 	box.disabled = Boolean(p.error) || p.published === true || p.version.endsWith('-SNAPSHOT');
 	box.checked = !box.disabled && checked.has(p.id);
+	box.dataset.ready = p.ready;
 	if (box.disabled) row.className = 'disabled';
 	cell(box);
 	if (p.error) {
@@ -225,6 +305,7 @@ async function loadServers(selected) {
 
 async function openEditor(name) {
 	editedName = name;
+	$('delete').hidden = !name; // A new configuration can't be deleted
 	$('editor').reset();
 	let values = {};
 	if (name) {
@@ -232,7 +313,12 @@ async function openEditor(name) {
 		$('name').value = name;
 		for (const [key, value] of Object.entries(values)) {
 			const field = $('editor').elements[key];
-			if (field && key !== 'server.id') field.value = key === 'projects' ? value.split(/\s*[,\n]\s*/).join('\n') : value;
+			if (!field || key === 'server.id') continue;
+			if (field.type === 'checkbox') {
+				field.checked = value === 'true';
+			} else {
+				field.value = key === 'projects' ? value.split(/\s*[,\n]\s*/).join('\n') : value;
+			}
 		}
 	}
 	$('legend').textContent = text(name ? 'ui.editor.edit' : 'ui.editor.new');
@@ -269,6 +355,14 @@ async function poll() {
 	setTimeout(poll, 1000);
 }
 
+/** Checks the selectable projects that match a condition, and unchecks the others. */
+function select(condition) {
+	for (const box of document.querySelectorAll('#projects input:enabled')) box.checked = condition(box);
+}
+
+$('select-all').onclick = () => select(() => true);
+$('select-none').onclick = () => select(() => false);
+$('select-ready').onclick = () => select(box => box.dataset.ready === 'true');
 $('config').onchange = () => attempt(selectConfig);
 $('new').onclick = () => attempt(() => openEditor(null));
 $('edit').onclick = () => attempt(() => openEditor($('config').value));
@@ -279,12 +373,14 @@ $('editor').onsubmit = event => {
 	attempt(async () => {
 		const form = new URLSearchParams(new FormData($('editor')));
 		if (editedName) form.set('previousName', editedName);
+		// Unchecked boxes are not part of the form data
+		for (const id of ['committed', 'pushed']) form.set($(id).name, $(id).checked);
 		await call('/api/config/save', form);
 		await loadConfigs($('name').value.trim());
 	});
 };
 $('delete').onclick = () => attempt(async () => {
-	const name = $('config').value;
+	const name = editedName;
 	if (confirm(text('ui.confirm.delete', name))) {
 		await call('/api/config/delete', {name});
 		await loadConfigs();

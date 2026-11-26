@@ -2,7 +2,6 @@ package com.fathzer.centralbundle;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -41,6 +40,7 @@ class Publisher {
 	/** Describes the projects of a configuration. A project that can't be read is reported with an error. */
 	List<Object> describe(Config config, Messages messages) {
 		final Central central = new Central(config);
+		final SelectionCriteria criteria = SelectionCriteria.of(config);
 		return config.projects().parallelStream().<Object>map(dir -> {
 			final Map<String, Object> result = new LinkedHashMap<>();
 			result.put("id", dir.toString());
@@ -48,9 +48,12 @@ class Publisher {
 				final Project p = Project.read(dir);
 				result.put("artifact", p.key());
 				result.put("version", p.version());
-				result.put("published", central.isPublished(p));
+				final Boolean published = central.isPublished(p);
+				result.put("published", published);
 				result.put("latest", central.latestPublished(p));
-				result.put("git", gitState(dir, messages));
+				final GitState git = GitState.read(dir);
+				result.put("git", git.describe(messages));
+				result.put("ready", Boolean.FALSE.equals(published) && !p.isSnapshot() && criteria.accepts(git));
 			} catch (UserException e) {
 				result.put("error", e.getMessage(messages));
 			} catch (IOException e) {
@@ -197,23 +200,6 @@ class Publisher {
 		log(messages.get("log.deployment", id));
 		log(automatic ? messages.get("log.automatic")
 				: messages.get("log.validate", central.portalUrl() + "/publishing/deployments"));
-	}
-
-	private static String gitState(Path dir, Messages messages) {
-		try {
-			final Process process = new ProcessBuilder("git", "status", "--porcelain", "--branch").directory(dir.toFile()).start();
-			final List<String> lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
-			if (process.waitFor() != 0 || lines.isEmpty()) {
-				return messages.get("git.none");
-			}
-			final String branch = lines.get(0).substring(3).split("\\.\\.\\.")[0];
-			return lines.size() == 1 ? branch : messages.get("git.modified", branch);
-		} catch (IOException e) {
-			return messages.get("git.unavailable");
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			return messages.get("git.unavailable");
-		}
 	}
 
 	private void log(String line) {
