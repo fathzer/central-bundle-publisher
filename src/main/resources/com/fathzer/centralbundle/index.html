@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Central Bundle Publisher</title>
+<link rel="icon" type="image/svg+xml" href="{icon}">
+<style>
+	:root { color-scheme: light dark; }
+	body { font-family: system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem; }
+	header { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+	header h1 { margin: 0 auto 0 0; }
+	header button, header select { padding: .3rem .5rem; }
+	table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+	th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #8886; }
+	tr.disabled { color: GrayText; }
+	button, select { padding: .4rem 1rem; }
+	fieldset { margin-top: 1rem; display: grid; grid-template-columns: max-content 1fr; gap: .6rem; align-items: start; }
+	fieldset input, fieldset textarea { font: inherit; padding: .3rem; }
+	fieldset div { grid-column: 2; }
+	small { display: block; color: GrayText; }
+	pre { background: #8882; padding: .6rem; height: 24rem; overflow: auto; font-size: .8rem; }
+	#error { color: #d33; }
+</style>
+</head>
+<body>
+<header>
+	<img src="{icon}" alt="" width="40" height="40">
+	<h1 id="title">Central Bundle Publisher</h1>
+	<label><span data-i18n="ui.configuration"></span> <select id="config"></select></label>
+	<button id="new" data-i18n="ui.new"></button>
+	<button id="edit" data-i18n="ui.edit"></button>
+	<button id="delete" data-i18n="ui.delete"></button>
+	<button id="quit" data-i18n="ui.quit"></button>
+	<select id="language" data-i18n-label="ui.language">
+		<option value="en">English</option>
+		<option value="fr">Français</option>
+	</select>
+</header>
+<p id="error"></p>
+
+<form id="editor" hidden>
+	<fieldset>
+		<legend id="legend"></legend>
+		<label for="name" data-i18n="ui.name"></label>
+		<span><input id="name" name="name" required size="40"></span>
+		<label for="f-title" data-i18n="ui.title"></label>
+		<span><input id="f-title" name="title" size="60"><small data-i18n="ui.title.help"></small></span>
+		<label for="base" data-i18n="ui.base"></label>
+		<span><input id="base" name="base.dir" size="60" placeholder="~/git"><small data-i18n="ui.base.help"></small></span>
+		<label for="list" data-i18n="ui.projects"></label>
+		<span><textarea id="list" name="projects" rows="8" cols="60" required></textarea><small data-i18n="ui.projects.help"></small></span>
+		<label for="settings">settings.xml</label>
+		<span><input id="settings" name="settings" size="60" placeholder="~/.m2/settings.xml"><small data-i18n="ui.settings.help"></small></span>
+		<label for="server" data-i18n="ui.server"></label>
+		<span><select id="server" name="server.id"></select><small data-i18n="ui.server.help"></small></span>
+		<label for="bundle" data-i18n="ui.bundleDir"></label>
+		<span><input id="bundle" name="bundle.dir" size="60"><small data-i18n="ui.bundleDir.help"></small></span>
+		<label for="args" data-i18n="ui.mavenArgs"></label>
+		<span><input id="args" name="mvn.args" size="60"></span>
+		<div><button data-i18n="ui.save"></button> <button type="button" id="cancel" data-i18n="ui.cancel"></button></div>
+	</fieldset>
+</form>
+
+<main id="main">
+	<table>
+		<thead><tr><th></th><th>Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th></tr></thead>
+		<tbody id="projects"></tbody>
+	</table>
+	<p>
+		<button id="build" data-i18n="ui.build"></button>
+		<button id="refresh" data-i18n="ui.refresh"></button>
+	</p>
+	<p>
+		<button id="publish" data-i18n="ui.publish" disabled></button>
+		<label><input type="checkbox" id="automatic"> <span data-i18n="ui.automatic"></span></label>
+	</p>
+	<p id="ready"></p>
+	<p id="deployment" hidden>
+		<button id="check" data-i18n="ui.status"></button> <code id="status"></code>
+	</p>
+	<pre id="log"></pre>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get('token');
+const $ = id => document.getElementById(id);
+let state = {busy: false, ready: []};
+let editedName = null; // The name of the configuration being edited, null for a new one
+let loading = 0; // Used to ignore the answers of obsolete project requests
+let stopped = false;
+let messages = {};
+// The chosen language, or the one of the browser. English is used for the unsupported ones.
+const language = stored('language') ?? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
+
+function text(key, ...args) {
+	return args.reduce((result, arg, i) => result.replaceAll('{' + i + '}', () => arg), messages[key] ?? key);
+}
+
+async function translate() {
+	messages = await call('/api/messages');
+	document.documentElement.lang = language;
+	$('language').value = language;
+	for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = text(e.dataset.i18n);
+	for (const e of document.querySelectorAll('[data-i18n-label]')) e.ariaLabel = e.title = text(e.dataset.i18nLabel);
+}
+
+async function call(path, form) {
+	const options = {headers: {'X-Token': token, 'X-Lang': language}};
+	if (form) {
+		options.method = 'POST';
+		options.body = new URLSearchParams(form);
+	}
+	const response = await fetch(path, options);
+	if (!response.ok) throw new Error(await response.text());
+	return response.json();
+}
+
+async function attempt(action) {
+	$('error').textContent = '';
+	try {
+		await action();
+	} catch (e) {
+		$('error').textContent = e.message;
+	}
+}
+
+const query = params => new URLSearchParams(params).toString();
+
+function store(key, value) {
+	try { localStorage.setItem(key, value); } catch (e) { /* Not essential */ }
+}
+
+function stored(key) {
+	try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
+async function loadConfigs(selected) {
+	const names = await call('/api/configs');
+	$('config').replaceChildren(...names.map(n => new Option(n, n)));
+	const wanted = selected ?? stored('config');
+	if (names.includes(wanted)) $('config').value = wanted;
+	$('edit').disabled = $('delete').disabled = names.length === 0;
+	if (names.length === 0) {
+		await openEditor(null);
+	} else {
+		await selectConfig();
+	}
+}
+
+async function selectConfig() {
+	const name = $('config').value;
+	store('config', name);
+	closeEditor();
+	loading++;
+	$('projects').replaceChildren();
+	const config = await call('/api/config?' + query({name}));
+	$('title').textContent = document.title = config.title;
+	await loadProjects();
+}
+
+function message(text) {
+	$('projects').replaceChildren();
+	const td = $('projects').insertRow().insertCell();
+	td.colSpan = 6;
+	td.textContent = text;
+}
+
+async function loadProjects() {
+	const name = $('config').value;
+	if (!name) return;
+	const request = ++loading;
+	const checked = new Set([...document.querySelectorAll('#projects input:checked')].map(i => i.value));
+	if (!$('projects').querySelector('input')) message(text('ui.loading'));
+	let projects;
+	try {
+		projects = await call('/api/projects?' + query({config: name}));
+	} catch (e) {
+		if (request === loading) message('');
+		throw e;
+	}
+	if (request !== loading) return;
+	$('projects').replaceChildren();
+	projects.forEach((p, index) => addProject(p, index, checked));
+}
+
+function addProject(p, index, checked) {
+	const row = $('projects').insertRow();
+	const cell = content => row.insertCell().append(content);
+	const box = document.createElement('input');
+	box.type = 'checkbox';
+	box.value = p.id;
+	box.id = 'p-' + index;
+	box.disabled = Boolean(p.error) || p.published === true || p.version.endsWith('-SNAPSHOT');
+	box.checked = !box.disabled && checked.has(p.id);
+	if (box.disabled) row.className = 'disabled';
+	cell(box);
+	if (p.error) {
+		cell(p.id);
+		const td = row.insertCell();
+		td.colSpan = 4;
+		td.textContent = p.error;
+		return;
+	}
+	if (box.disabled) {
+		row.title = text(p.published === true ? 'ui.disabled.published' : 'ui.disabled.snapshot');
+	}
+	const label = document.createElement('label');
+	label.htmlFor = box.id;
+	label.textContent = p.artifact;
+	label.title = p.id;
+	cell(label);
+	cell(p.version);
+	cell(p.latest === null ? text('ui.latest.unknown') : p.latest || text('ui.latest.none'));
+	cell(text(p.published === true ? 'ui.published' : p.published === false ? 'ui.toPublish' : 'ui.unknown'));
+	cell(p.git);
+}
+
+async function loadServers(selected) {
+	const ids = await call('/api/servers?' + query({settings: $('settings').value, baseDir: $('base').value}));
+	const options = ids.map(id => new Option(id, id));
+	if (selected && !ids.includes(selected)) options.push(new Option(text('ui.server.missing', selected), selected));
+	if (ids.length !== 1) options.unshift(new Option(text('ui.server.choose'), ''));
+	$('server').replaceChildren(...options);
+	$('server').value = selected || (ids.length === 1 ? ids[0] : '');
+}
+
+async function openEditor(name) {
+	editedName = name;
+	$('editor').reset();
+	let values = {};
+	if (name) {
+		values = (await call('/api/config?' + query({name}))).values;
+		$('name').value = name;
+		for (const [key, value] of Object.entries(values)) {
+			const field = $('editor').elements[key];
+			if (field && key !== 'server.id') field.value = key === 'projects' ? value.split(/\s*[,\n]\s*/).join('\n') : value;
+		}
+	}
+	$('legend').textContent = text(name ? 'ui.editor.edit' : 'ui.editor.new');
+	$('editor').hidden = false;
+	$('main').hidden = true;
+	await loadServers(values['server.id']);
+}
+
+function closeEditor() {
+	$('editor').hidden = true;
+	$('main').hidden = false;
+}
+
+async function poll() {
+	if (stopped) return;
+	try {
+		const wasBusy = state.busy;
+		state = await call('/api/state');
+		const log = $('log');
+		if (log.textContent !== state.log) {
+			const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+			log.textContent = state.log;
+			if (atBottom) log.scrollTop = log.scrollHeight;
+		}
+		$('build').disabled = $('quit').disabled = state.busy;
+		$('publish').disabled = state.busy || state.ready.length === 0;
+		$('ready').textContent = state.ready.length
+			? text('ui.ready', state.readyConfig, state.ready.join(', '), state.bundle) : '';
+		$('deployment').hidden = !state.deploymentId;
+		if (wasBusy && !state.busy) await loadProjects();
+	} catch (e) {
+		if (!stopped) $('error').textContent = text('ui.unreachable', e.message);
+	}
+	setTimeout(poll, 1000);
+}
+
+$('config').onchange = () => attempt(selectConfig);
+$('new').onclick = () => attempt(() => openEditor(null));
+$('edit').onclick = () => attempt(() => openEditor($('config').value));
+$('cancel').onclick = () => attempt(async () => closeEditor());
+$('settings').onchange = () => attempt(() => loadServers($('server').value));
+$('editor').onsubmit = event => {
+	event.preventDefault();
+	attempt(async () => {
+		const form = new URLSearchParams(new FormData($('editor')));
+		if (editedName) form.set('previousName', editedName);
+		await call('/api/config/save', form);
+		await loadConfigs($('name').value.trim());
+	});
+};
+$('delete').onclick = () => attempt(async () => {
+	const name = $('config').value;
+	if (confirm(text('ui.confirm.delete', name))) {
+		await call('/api/config/delete', {name});
+		await loadConfigs();
+	}
+});
+$('quit').onclick = () => attempt(async () => {
+	await call('/api/quit', {});
+	stopped = true;
+	document.body.textContent = text('ui.stopped');
+});
+$('build').onclick = () => attempt(async () => {
+	const ids = [...document.querySelectorAll('#projects input:checked')].map(i => i.value);
+	$('status').textContent = '';
+	await call('/api/build', {config: $('config').value, projects: ids.join('\n')});
+});
+$('publish').onclick = () => attempt(async () => {
+	const automatic = $('automatic').checked;
+	const warning = automatic ? '\n\n' + text('ui.confirm.automatic') : '';
+	if (confirm(text('ui.confirm.publish') + '\n' + state.ready.join('\n') + warning)) {
+		await call('/api/publish', {automatic});
+	}
+});
+$('check').onclick = () => attempt(async () => {
+	$('status').textContent = (await call('/api/status', {})).status;
+});
+$('refresh').onclick = () => attempt(loadProjects);
+
+$('language').onchange = () => {
+	store('language', $('language').value);
+	location.reload();
+};
+
+attempt(async () => {
+	await translate();
+	poll();
+	await loadConfigs();
+});
+</script>
+</body>
+</html>

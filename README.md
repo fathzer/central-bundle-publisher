@@ -1,29 +1,125 @@
-# sync4j-deployement
+# <img src="src/main/resources/com/fathzer/centralbundle/icon.svg" alt="" width="48" align="top"> central-bundle-publisher
 
-Publishes several sync4j artifacts to Maven Central as **a single deployment**, while each project keeps its own repository.
+**Five artifacts, one deployment.**
+
+Maven Central limits how many deployments you can make each month. If your library is split into several repositories,
+one change in its core can eat most of that quota, and the usual way out is to merge everything into a multi-module
+project that you never wanted.
+
+There's another way. Keep your repositories as they are, tick the projects to release, and publish them all to Maven
+Central as **a single deployment**:
+
+- **Save your quota**: one deployment, however many artifacts it contains.
+- **Keep your architecture**: independent repositories, versions and release rhythms.
+- **Keep your habits**: your local Maven, GPG key and `settings.xml`. No CI pipeline to maintain.
+- **Stay in control**: published versions are greyed out, and nothing is sent before you say so.
+
+It's a single executable jar with a local web page.
+
+## Requirements
+
+- Java 17+, Maven, git and GPG.
+- Projects ready to be published to Maven Central: their build attaches sources and javadoc, and signs the artifacts.
+- A Central Portal token, allowed to publish in the namespaces of all the selected projects.
+
+## Limitations
+
+**Projects**
+
+- One module per project directory: multi-module projects are not supported.
+- The version must be written literally in the pom: neither inherited from the parent, nor a property such as `${revision}`.
+- Releases only: SNAPSHOT versions can't be part of a bundle.
+- Projects must not skip `maven-deploy-plugin` (`maven.deploy.skip`).
+
+**Build order**
+
+- It is deduced from the parent and the direct `dependencies` of each pom. Dependency management, imported BOMs,
+  plugins and coordinates written with properties (except `${project.groupId}` as a groupId) are ignored.
+- If two projects depend on each other, one of them only for its tests, the test dependency is ignored.
+  The version it references must already be in the local Maven repository or on Central.
+
+**Configuration**
+
+- The username and password of the server must be written in clear text in the settings: encrypted passwords and
+  `${...}` references are not supported.
+- Project directories can't contain commas, and a Maven argument can't contain spaces.
+
+**Other**
+
+- A deployment is a whole: if one component fails the validation, nothing is published.
+- Only tested on Linux.
+
+## Install and run
+
+With Maven only, download the jar once:
+
+```bash
+mvn dependency:copy -Dartifact=com.fathzer:central-bundle-publisher:0.0.1 -DoutputDirectory="$HOME/apps" -Dmdep.stripVersion=true
+```
+
+Then run it:
+
+```bash
+java -jar "$HOME/apps/central-bundle-publisher.jar"
+```
+
+Or, with [JBang](https://www.jbang.dev), install it as the `bundle-publisher` command:
+
+```bash
+jbang app install --name bundle-publisher com.fathzer:central-bundle-publisher:0.0.1
+```
+
+The page opens in the browser. Its URL, printed in the console, contains the access token.
+Launching the application again while it is running just reopens its page. Use the **Quit** button to stop it.
+
+| Option | Effect |
+|---|---|
+| `--port <port>` | Port of the local server (default: 8642, or a free one if it is busy), ignored if the application is already running |
+| `--no-browser` | Don't open the browser |
+| `--import <file>` | Add a properties file to the configurations, such as [examples/sync4j.properties](examples/sync4j.properties) |
+
+## Build from the sources
+
+```bash
+mvn package
+```
+
+The jar is `target/central-bundle-publisher.jar`.
 
 ## Usage
 
-Requirements: Java 17+, Maven, GPG, and the projects cloned next to this repository.
-
-```bash
-java Deploy.java
-```
-
-Then open the URL printed in the console.
-
-1. Select the projects to publish and click **Construire**. Each one is built with `mvn clean deploy -DskipPublishing=true`,
-   in dependency order: artifacts are signed and bundled, nothing is uploaded. The bundles are merged into `target/bundle.zip`.
-2. Click **Envoyer à Central**. The merged bundle is uploaded in one request.
+1. Choose or create a configuration.
+2. Select the projects to publish and click **Build**. Each one is built with `mvn clean install`,
+   in dependency order, and its signed artifacts are copied to a local directory with `maven-deploy-plugin`.
+   The Maven `deploy` phase is never run, so nothing is uploaded. The directories are then zipped into one bundle.
+3. Click **Send to Central**. The merged bundle is uploaded in one request.
    Unless automatic publishing is checked, validate the deployment in the [Central Portal](https://central.sonatype.com/publishing/deployments).
 
-The list of projects and the options are in [deploy.properties](deploy.properties).
+The page is available in English and French. It follows the language of the browser, and can be changed at the top of it.
+To add a language, add a `messages_xx.properties` file next to
+[messages.properties](src/main/resources/com/fathzer/centralbundle/messages.properties) and an option in the page.
+
+## Configurations
+
+They are properties files stored in `~/.config/central-bundle-publisher` (`%APPDATA%\central-bundle-publisher` on Windows).
+
+| Key | Meaning |
+|---|---|
+| `title` | Title of the page (default: the configuration name) |
+| `base.dir` | Directory the relative paths start from (default: `~/git`) |
+| `projects` | Project directories, separated by commas or new lines |
+| `settings` | Maven settings file (default: `~/.m2/settings.xml`) |
+| `server.id` | Server of the settings that holds the Central Portal token (optional if there's only one) |
+| `bundle.dir` | Directory of the merged `bundle.zip` (default: `~/.cache/central-bundle-publisher/<configuration>`) |
+| `mvn.args` | Additional Maven arguments |
+
+These keys can only be set by editing the file: `mvn` (Maven command), `central.url` (portal, which receives the
+credentials) and `repository.url` (repository where published versions are searched).
 
 ## Notes
 
 - The sources of the local directories are published, as they are: check the branch and the uncommitted changes shown in the page.
 - The build also installs the artifacts in the local Maven repository (`~/.m2`).
 - GPG asks for the passphrase through its usual agent (pinentry).
-- The server only listens on 127.0.0.1 and requires the token of the printed URL.
-- `sync4j` and `sync4j-test-utils` depend on each other (`sync4j` only for its tests). `sync4j` is built first, so
-  the `sync4j-test-utils` version it references must already be in the local Maven repository or on Central.
+- The server only listens on 127.0.0.1 and requires the token of the URL. While it is running, this URL is stored in the
+  cache directory, in a file that only you can read.
