@@ -164,3 +164,14 @@ credentials) and `repository.url` (repository where published versions are searc
 - The server only listens on 127.0.0.1, and every action requires the access token. The token is stored in the
   configuration directory, and while the application is running its URL is stored in the cache directory. Only you can
   read these files. The browser also remembers the token: use `--new-token` if you think it has leaked.
+
+## License
+
+Copyright (C) 2026 Jean-Marc Astesana
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+[GNU Affero General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. It is distributed in the hope that it will be useful, but without any
+warranty.
+
+The license covers this tool, not the artifacts you publish with it: they keep their own license.
