@@ -18,6 +18,8 @@ record GitState(String branch, boolean committed, boolean pushed, boolean upstre
 
 	static GitState read(Path dir) {
 		try {
+			// Choix délibéré : on utilise le git du PATH de l'utilisateur, un chemin absolu ne serait pas portable.
+			@SuppressWarnings("java:S4036")
 			final ProcessBuilder builder = new ProcessBuilder("git", "status", "--porcelain", "--branch").directory(dir.toFile());
 			builder.environment().put("LC_ALL", "C");
 			final Process process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();

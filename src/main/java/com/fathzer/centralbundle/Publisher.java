@@ -15,6 +15,7 @@ import java.util.Map;
 /** Runs the builds and the uploads, one at a time. */
 class Publisher {
 	private static final int MAX_LOG_LINES = 4000;
+	private static final String LOG_ERROR = "log.error";
 	private static final String DEPLOY_GOAL = "org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy";
 
 	/** A bundle and the configuration it was built with. */
@@ -224,11 +225,11 @@ class Publisher {
 				job.run();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				log(messages.get("log.error", messages.get("log.interrupted")));
+				log(messages.get(LOG_ERROR, messages.get("log.interrupted")));
 			} catch (UserException e) {
-				log(messages.get("log.error", e.getMessage(messages)));
+				log(messages.get(LOG_ERROR, e.getMessage(messages)));
 			} catch (IOException | RuntimeException e) {
-				log(messages.get("log.error", e.getMessage() == null ? e.toString() : e.getMessage()));
+				log(messages.get(LOG_ERROR, e.getMessage() == null ? e.toString() : e.getMessage()));
 			} finally {
 				synchronized (this) {
 					busy = false;

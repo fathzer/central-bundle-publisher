@@ -8,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 
 /** Starts the local web server, or finds the running one, and shows it in the browser. */
@@ -23,38 +25,57 @@ public final class Main {
 
 	private Main() {}
 
-	public static void main(String[] args) throws IOException, InterruptedException {
-		Integer port = null;
-		boolean browser = true;
-		boolean newToken = false;
-		Path imported = null;
-		for (int i = 0; i < args.length; i++) {
-			if ("--no-browser".equals(args[i])) {
-				browser = false;
-			} else if ("--new-token".equals(args[i])) {
-				newToken = true;
-			} else if ("--port".equals(args[i]) && i + 1 < args.length) {
-				port = Integer.valueOf(args[++i]);
-			} else if ("--import".equals(args[i]) && i + 1 < args.length) {
-				imported = Path.of(args[++i]);
-			} else {
-				System.err.println(USAGE);
-				System.exit(2);
+	/** The command line options. The port and the imported file are null when they are not set. */
+	record Options(Integer port, boolean browser, boolean newToken, Path imported) {
+		/** @return the options, empty if an argument is unknown or lacks its value */
+		static Optional<Options> parse(String... args) {
+			Integer port = null;
+			boolean browser = true;
+			boolean newToken = false;
+			Path imported = null;
+			final Iterator<String> remaining = List.of(args).iterator();
+			while (remaining.hasNext()) {
+				final String arg = remaining.next();
+				if ("--no-browser".equals(arg)) {
+					browser = false;
+				} else if ("--new-token".equals(arg)) {
+					newToken = true;
+				} else if ("--port".equals(arg) && remaining.hasNext()) {
+					port = Integer.valueOf(remaining.next());
+				} else if ("--import".equals(arg) && remaining.hasNext()) {
+					imported = Path.of(remaining.next());
+				} else {
+					return Optional.empty();
+				}
 			}
+			return Optional.of(new Options(port, browser, newToken, imported));
 		}
+	}
+
+	public static void main(String[] args) throws IOException, InterruptedException {
+		final Optional<Options> parsed = Options.parse(args);
+		if (parsed.isEmpty()) {
+			Console.err(USAGE);
+			System.exit(2);
+		}
+		final Options options = parsed.get();
+		final Integer port = options.port();
+		final boolean browser = options.browser();
+		final boolean newToken = options.newToken();
+		final Path imported = options.imported();
 		final UserDirectories directories = UserDirectories.ofCurrentUser();
 		final ConfigStore store = new ConfigStore(directories.config());
 		if (imported != null) {
 			try {
-				System.out.println("Imported configuration: " + store.importFile(imported));
+				Console.out("Imported configuration: " + store.importFile(imported));
 			} catch (UserException e) {
-				System.out.println(e.getMessage());
+				Console.out(e.getMessage());
 			}
 		}
 		final SingleInstance instance = new SingleInstance(directories.cache());
 		if (!instance.isFirst()) {
 			if (newToken) {
-				System.out.println("--new-token is ignored: quit the running application first.");
+				Console.out("--new-token is ignored: quit the running application first.");
 			}
 			reopen(instance, browser);
 			instance.close();
@@ -65,7 +86,7 @@ public final class Main {
 			try {
 				instance.close();
 			} catch (IOException e) {
-				e.printStackTrace();
+				Console.errOnShutdown(e);
 			}
 		}));
 		final String token = AccessToken.get(directories.config(), newToken);
@@ -77,34 +98,34 @@ public final class Main {
 				throw e;
 			}
 			server.start(0);
-			System.out.println("The port " + DEFAULT_PORT + " is busy: your bookmarks won't work this time.");
+			Console.out("The port " + DEFAULT_PORT + " is busy: your bookmarks won't work this time.");
 		}
 		instance.publish(server.url());
-		System.out.println("Open " + server.url());
-		System.out.println("Once opened in a browser, " + server.address() + " is enough.");
-		System.out.println("Press Ctrl+C or use the Quit button to stop.");
+		Console.out("Open " + server.url());
+		Console.out("Once opened in a browser, " + server.address() + " is enough.");
+		Console.out("Press Ctrl+C or use the Quit button to stop.");
 		if (browser) {
 			openUnlessAlreadyOpen(server.url(), () -> waitForPage(server));
 		}
 	}
 
-	private static void reopen(SingleInstance instance, boolean browser) throws IOException, InterruptedException {
+	static void reopen(SingleInstance instance, boolean browser) throws IOException, InterruptedException {
 		final Optional<String> url = instance.runningUrl(Duration.ofSeconds(5));
 		if (url.isEmpty()) {
-			System.err.println("The application is already running, but its URL is not available.");
+			Console.err("The application is already running, but its URL is not available.");
 			System.exit(1);
 		}
-		System.out.println("The application is already running: " + url.get());
+		Console.out("The application is already running: " + url.get());
 		if (browser) {
 			openUnlessAlreadyOpen(url.get(), () -> hasActivePage(URI.create(url.get())));
 		}
 	}
 
-	private interface PageDetector {
+	interface PageDetector {
 		boolean isPageOpen() throws IOException, InterruptedException;
 	}
 
-	private static void openUnlessAlreadyOpen(String url, PageDetector detector) throws InterruptedException {
+	static void openUnlessAlreadyOpen(String url, PageDetector detector) throws InterruptedException {
 		boolean open;
 		try {
 			open = detector.isPageOpen();
@@ -112,7 +133,7 @@ public final class Main {
 			open = false;
 		}
 		if (open) {
-			System.out.println("A page is already open in a browser.");
+			Console.out("A page is already open in a browser.");
 		} else {
 			open(url);
 		}
@@ -138,6 +159,8 @@ public final class Main {
 		return response.statusCode() == 200 && response.body().contains("true");
 	}
 
+	// Choix délibéré : l'ouvreur de navigateur est cherché dans le PATH, un chemin absolu ne serait pas portable.
+	@SuppressWarnings("java:S4036")
 	private static void open(String url) {
 		final String os = System.getProperty("os.name").toLowerCase();
 		final ProcessBuilder command;
@@ -149,7 +172,7 @@ public final class Main {
 		try {
 			command.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
 		} catch (IOException e) {
-			System.out.println("Can't open the browser, please open the URL yourself.");
+			Console.out("Can't open the browser, please open the URL yourself.");
 		}
 	}
 }

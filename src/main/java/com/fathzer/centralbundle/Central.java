@@ -14,6 +14,8 @@ import java.util.UUID;
 
 import org.w3c.dom.Element;
 
+import jakarta.annotation.Nullable;
+
 /** The Maven Central repository and publisher API, for one configuration. */
 class Central {
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
@@ -54,6 +56,7 @@ class Central {
 	}
 
 	/** @return true or false, or null if the repository can't be reached */
+	@Nullable
 	Boolean isPublished(Project p) {
 		final URI uri = URI.create(repositoryUrl() + p.repositoryPath() + p.artifactId() + "-" + p.version() + ".pom");
 		try {
