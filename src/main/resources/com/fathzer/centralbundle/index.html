@@ -16,6 +16,8 @@
 		--accent-hover: #4338ca;
 		--on-accent: #fff;
 		--danger: #c62828;
+		--success: #1b7f3b;
+		--warning: #a35b00;
 		--shadow: 0 1px 2px #1c1b2e1a;
 	}
 	@media (prefers-color-scheme: dark) {
@@ -28,6 +30,8 @@
 			--accent: #6366f1;
 			--accent-hover: #7c7ff5;
 			--danger: #ff7b72;
+			--success: #6fd08c;
+			--warning: #f0b060;
 			--shadow: 0 1px 2px #0006;
 		}
 	}
@@ -63,6 +67,9 @@
 	th { font-size: .8rem; font-weight: 600; color: var(--muted); }
 	tbody tr:last-child td { border-bottom: none; }
 	tr.disabled { color: var(--muted); }
+	button.validation { font-size: .8rem; padding: .2rem .6rem; white-space: nowrap; }
+	button.validation[data-status=VALID] { border-color: var(--success); color: var(--success); }
+	button.validation[data-status=STALE] { border-color: var(--warning); color: var(--warning); }
 	fieldset { margin-top: 1.25rem; padding: 1rem 1.25rem; display: grid; grid-template-columns: max-content 1fr; gap: .75rem;
 		align-items: start; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 	legend { font-weight: 600; padding: 0 .4rem; }
@@ -131,6 +138,7 @@
 		<span><input id="branches" name="select.branches" size="40" value="main,master"><small data-i18n="ui.branches.help"></small>
 			<span class="check"><input type="checkbox" id="committed" name="select.committed" checked> <label for="committed" data-i18n="ui.committed"></label></span>
 			<span class="check"><input type="checkbox" id="pushed" name="select.pushed" checked> <label for="pushed" data-i18n="ui.pushed"></label></span>
+			<span class="check"><input type="checkbox" id="validated" name="select.validated"> <label for="validated" data-i18n="ui.validatedRequired"></label></span>
 		</span>
 		<div class="actions">
 			<button class="primary" data-i18n="ui.save"></button>
@@ -155,7 +163,7 @@
 		</span>
 	</div>
 	<table>
-		<thead><tr><th></th><th>Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th></tr></thead>
+		<thead><tr><th></th><th id="artifact-header">Artifact</th><th data-i18n="ui.column.version"></th><th data-i18n="ui.column.latest"></th><th>Central</th><th>Git</th><th data-i18n="ui.column.validated"></th></tr></thead>
 		<tbody id="projects"></tbody>
 	</table>
 	<p>
@@ -181,6 +189,7 @@ if (urlToken) {
 }
 const $ = id => document.getElementById(id);
 let state = {busy: false, ready: []};
+let validatedRequired = false; // Whether "ready to publish" only checks validated projects
 let editedName = null; // The name of the configuration being edited, null for a new one
 let loading = 0; // Used to ignore the answers of obsolete project requests
 let offline = false;
@@ -254,7 +263,9 @@ async function selectConfig() {
 	$('projects').replaceChildren();
 	const config = await call('/api/config?' + query({name}));
 	$('title').textContent = document.title = config.title;
-	$('select-ready').title = describeCriteria('ui.select.ready.help', config.values);
+	validatedRequired = config.values['select.validated'] === 'true';
+	$('select-ready').title = describeCriteria('ui.select.ready.help', config.values)
+		+ (validatedRequired ? ', ' + text('ui.criteria.validated') : '');
 	$('hide-uptodate-label').title = text('ui.hide.uptodate.help', describeCriteria('ui.hide.uptodate.criteria', config.values));
 	const branches = config.values['select.branches'].replaceAll(',', ', ');
 	$('hide-branches-label').title = branches ? text('ui.hide.branches.help', branches) : '';
@@ -292,7 +303,7 @@ function message(content) {
 	$('hidden-count').textContent = '';
 	$('projects').replaceChildren();
 	const td = $('projects').insertRow().insertCell();
-	td.colSpan = 6;
+	td.colSpan = 7;
 	td.textContent = content;
 }
 
@@ -311,11 +322,15 @@ async function loadProjects() {
 	}
 	if (request !== loading) return;
 	$('projects').replaceChildren();
-	projects.forEach((p, index) => addProject(p, index, checked));
+	// A groupId shared by all the projects is only written once, in the header
+	const groups = new Set(projects.filter(p => !p.error).map(p => p.artifact.split(':')[0]));
+	const group = groups.size === 1 ? [...groups][0] : null;
+	$('artifact-header').textContent = group ? `Artifact (${group})` : 'Artifact';
+	projects.forEach((p, index) => addProject(p, index, checked, group));
 	applyFilters();
 }
 
-function addProject(p, index, checked) {
+function addProject(p, index, checked, group) {
 	const row = $('projects').insertRow();
 	const cell = content => row.insertCell().append(content);
 	const box = document.createElement('input');
@@ -333,7 +348,7 @@ function addProject(p, index, checked) {
 	if (p.error) {
 		cell(p.id);
 		const td = row.insertCell();
-		td.colSpan = 4;
+		td.colSpan = 5;
 		td.textContent = p.error;
 		return;
 	}
@@ -342,13 +357,38 @@ function addProject(p, index, checked) {
 	}
 	const label = document.createElement('label');
 	label.htmlFor = box.id;
-	label.textContent = p.artifact;
+	label.textContent = group ? p.artifact.slice(group.length + 1) : p.artifact;
 	label.title = p.id;
 	cell(label);
 	cell(p.version);
 	cell(p.latest === null ? text('ui.latest.unknown') : p.latest || text('ui.latest.none'));
 	cell(text(p.published === true ? 'ui.published' : p.published === false ? 'ui.toPublish' : 'ui.unknown'));
 	cell(p.git);
+	const validation = row.insertCell();
+	// There is nothing to validate on what can't be published
+	if (!box.disabled) validation.append(validationButton(p, box));
+}
+
+/** The button that shows and changes the validation of a project. */
+function validationButton(p, box) {
+	const button = document.createElement('button');
+	button.className = 'validation';
+	const show = status => {
+		button.dataset.status = box.dataset.validation = status;
+		const valid = status === 'VALID';
+		const possible = valid || p.fingerprint !== null;
+		button.disabled = !possible;
+		button.textContent = text({NONE: 'ui.validate', VALID: 'ui.validated', STALE: 'ui.revalidate'}[status]);
+		button.title = text(!possible ? 'ui.validate.impossible'
+			: {NONE: 'ui.validate.help', VALID: 'ui.validated.help', STALE: 'ui.revalidate.help'}[status]);
+	};
+	show(p.validation);
+	button.onclick = () => attempt(async () => {
+		const validated = button.dataset.status !== 'VALID';
+		await call('/api/validate', {config: $('config').value, id: p.id, fingerprint: p.fingerprint, validated});
+		show(validated ? 'VALID' : 'NONE');
+	});
+	return button;
 }
 
 async function loadServers(selected) {
@@ -470,7 +510,8 @@ function select(condition) {
 
 $('select-all').onclick = () => select(() => true);
 $('select-none').onclick = () => select(() => false);
-$('select-ready').onclick = () => select(box => box.dataset.ready === 'true');
+$('select-ready').onclick = () => select(box => box.dataset.ready === 'true'
+	&& (!validatedRequired || box.dataset.validation === 'VALID'));
 for (const id of ['hide-unpublishable', 'hide-uptodate', 'hide-branches']) {
 	$(id).checked = stored(id) === 'true';
 	$(id).onchange = () => {
@@ -499,7 +540,7 @@ $('editor').onsubmit = event => {
 		const form = new URLSearchParams(new FormData($('editor')));
 		if (editedName) form.set('previousName', editedName);
 		// Unchecked boxes are not part of the form data
-		for (const id of ['committed', 'pushed']) form.set($(id).name, $(id).checked);
+		for (const id of ['committed', 'pushed', 'validated']) form.set($(id).name, $(id).checked);
 		await call('/api/config/save', form);
 		await loadConfigs($('name').value.trim());
 	});

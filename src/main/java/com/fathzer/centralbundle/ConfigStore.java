@@ -22,8 +22,17 @@ class ConfigStore {
 
 	private final Path directory;
 
+	private final Validations validations;
+
 	ConfigStore(Path directory) {
 		this.directory = directory;
+		// Not a ".properties" file, it would be listed as a configuration
+		this.validations = new Validations(directory.resolve("validated.list"));
+	}
+
+	/** The validated projects. They are shared by all the configurations. */
+	Validations validations() {
+		return validations;
 	}
 
 	List<String> names() throws IOException {

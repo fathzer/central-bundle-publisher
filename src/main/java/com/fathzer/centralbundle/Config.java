@@ -11,6 +11,7 @@ record Config(String name, Map<String, String> values) {
 	/** The keys that can be modified in the web page. The others can only be modified in the file. */
 	static final List<String> EDITABLE = List.of("title", "base.dir", "projects", "server.id", "settings", "bundle.dir", "mvn.args",
 			SelectionCriteria.BRANCHES_KEY, SelectionCriteria.COMMITTED_KEY, SelectionCriteria.PUSHED_KEY,
+			SelectionCriteria.VALIDATED_KEY,
 			Detector.GROUPS, Detector.INCLUDE, Detector.EXCLUDE);
 
 	/** The directory relative paths start from when base.dir is not set. */

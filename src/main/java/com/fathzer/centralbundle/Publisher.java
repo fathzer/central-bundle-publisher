@@ -39,7 +39,7 @@ class Publisher {
 	}
 
 	/** Describes the projects of a configuration. A project that can't be read is reported with an error. */
-	List<Object> describe(Config config, Messages messages) {
+	List<Object> describe(Config config, Validations validations, Messages messages) {
 		final Central central = new Central(config);
 		final SelectionCriteria criteria = SelectionCriteria.of(config);
 		return config.projects().parallelStream().<Object>map(dir -> {
@@ -58,6 +58,9 @@ class Publisher {
 				// Nothing to do: published, and nothing pending according to the criteria
 				result.put("upToDate", Boolean.TRUE.equals(published) && criteria.accepts(git));
 				result.put("ready", Boolean.FALSE.equals(published) && !p.isSnapshot() && criteria.accepts(git));
+				final String fingerprint = Validations.fingerprint(dir);
+				result.put("fingerprint", fingerprint);
+				result.put("validation", validations.status(dir, fingerprint).name());
 			} catch (UserException e) {
 				result.put("error", e.getMessage(messages));
 			} catch (IOException e) {
