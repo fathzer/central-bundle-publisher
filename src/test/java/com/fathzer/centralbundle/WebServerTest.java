@@ -109,6 +109,12 @@ class WebServerTest {
 			post(server, "api/config/save", "name=a");
 			assertEquals(409, post(server, "api/build", "config=a&projects=").statusCode());
 			assertEquals(409, post(server, "api/publish", "automatic=false").statusCode());
+			assertEquals(200, post(server, "api/config/save", "previousName=a&name=a&base.dir=" + encode(dir) + "&projects=lib").statusCode());
+			final String id = "config=a&id=" + encode(dir.resolve("lib"));
+			// Not under git: nothing to validate, but a validation can always be removed
+			assertEquals(409, post(server, "api/validate", id + "&validated=true").statusCode());
+			assertEquals(200, post(server, "api/validate", id + "&validated=false").statusCode());
+			assertEquals(409, post(server, "api/validate", "config=a&id=elsewhere&validated=false").statusCode());
 			assertEquals(409, post(server, "api/status", "").statusCode());
 		} finally {
 			server.stop();

@@ -1,10 +1,13 @@
 package com.fathzer.centralbundle;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The git state of a directory.
@@ -18,18 +21,32 @@ record GitState(String branch, boolean committed, boolean pushed, boolean upstre
 
 	static GitState read(Path dir) {
 		try {
-			// Choix délibéré : on utilise le git du PATH de l'utilisateur, un chemin absolu ne serait pas portable.
-			@SuppressWarnings("java:S4036")
-			final ProcessBuilder builder = new ProcessBuilder("git", "status", "--porcelain", "--branch").directory(dir.toFile());
-			builder.environment().put("LC_ALL", "C");
-			final Process process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
-			final List<String> lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
-			return process.waitFor() != 0 || lines.isEmpty() ? unknown("git.none") : parse(lines);
+			final Optional<List<String>> lines = git(dir, "status", "--porcelain", "--branch");
+			return lines.isEmpty() || lines.get().isEmpty() ? unknown("git.none") : parse(lines.get());
 		} catch (IOException e) {
 			return unknown("git.unavailable");
+		}
+	}
+
+	/** Runs git in a directory.
+	 * @return the lines of its output, or empty if it failed
+	 * @throws IOException if git can't be run
+	 */
+	static Optional<List<String>> git(Path dir, String... arguments) throws IOException {
+		final List<String> command = new ArrayList<>();
+		command.add("git");
+		Collections.addAll(command, arguments);
+		// Choix délibéré : on utilise le git du PATH de l'utilisateur, un chemin absolu ne serait pas portable.
+		@SuppressWarnings("java:S4036")
+		final ProcessBuilder builder = new ProcessBuilder(command).directory(dir.toFile());
+		builder.environment().put("LC_ALL", "C");
+		final Process process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
+		final List<String> lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+		try {
+			return process.waitFor() == 0 ? Optional.of(lines) : Optional.empty();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			return unknown("git.unavailable");
+			throw new InterruptedIOException();
 		}
 	}
 

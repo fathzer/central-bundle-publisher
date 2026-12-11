@@ -106,6 +106,19 @@ The page is available in English and French. It follows the language of the brow
 To add a language, add a `messages_xx.properties` file next to
 [messages.properties](src/main/resources/com/fathzer/centralbundle/messages.properties) and an option in the page.
 
+## Validating the projects
+
+Being committed and pushed doesn't say that a project is ready: you may still have to check its quality gate, review it
+or write its documentation. Once you have done it, click **Validate** on its line. The validation is remembered, and
+shared by all the configurations (in the `validated.list` file of the configuration directory).
+
+It applies to the content of the project directory: as soon as something changes in it, the project is shown as
+**To validate again**. A merge or a squash that keeps the same content doesn't change anything. This requires the
+project to be under git with everything committed. Changes outside the directory, such as a new version of a
+dependency released from another repository, are not detected.
+
+When all the projects of a configuration have the same groupId, it is shown once, in the column header.
+
 ## Detecting the projects
 
 **Detect** looks for a `pom.xml` in the direct subdirectories of the base directory, and appends the projects it finds to
@@ -135,6 +148,7 @@ They are properties files stored in `~/.config/central-bundle-publisher` (`%APPD
 | `select.branches` | Branches accepted by **Ready to publish**, separated by commas (default: `main,master`, empty: any) |
 | `select.committed` | `false` lets **Ready to publish** check projects with uncommitted changes |
 | `select.pushed` | `false` lets **Ready to publish** check projects with unpushed commits or no upstream branch |
+| `select.validated` | `true` makes **Ready to publish** only check the projects you validated |
 
 The page can hide:
 

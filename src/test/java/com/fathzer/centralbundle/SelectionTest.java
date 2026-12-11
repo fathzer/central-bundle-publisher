@@ -58,6 +58,12 @@ class SelectionTest {
 		assertTrue(criteria.accepts(new GitState(null, false, false, false, "git.none")));
 	}
 
+	@Test
+	void validationIsOnlyRequiredOnDemand() {
+		assertFalse(SelectionCriteria.of(new Config("c", Map.of())).validated());
+		assertTrue(SelectionCriteria.of(new Config("c", Map.of("select.validated", "true"))).validated());
+	}
+
 	private static GitState parse(String... lines) {
 		return GitState.parse(List.of(lines));
 	}

@@ -6,6 +6,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
@@ -22,6 +23,8 @@ import com.sun.net.httpserver.HttpServer;
 class WebServer {
 	private static final String JSON = "application/json";
 	private static final String TEXT = "text/plain";
+	/** The parameter that names a configuration. */
+	private static final String CONFIG = "config";
 	private static final System.Logger LOGGER = System.getLogger(WebServer.class.getName());
 	/** A page that was silent longer than this is considered closed. */
 	static final Duration PAGE_TIMEOUT = Duration.ofMillis(2500);
@@ -125,7 +128,8 @@ class WebServer {
 						Map.of("settings", settings, "base.dir", query.getOrDefault("baseDir", "")));
 				sendJson(exchange, MavenSettings.serverIds(MavenSettings.file(config)));
 			}
-			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config")), messages));
+			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get(CONFIG)),
+					store.validations(), messages));
 			case "/api/state" -> {
 				lastPageRequest = System.nanoTime();
 				final Map<String, Object> state = new LinkedHashMap<>(publisher.state());
@@ -148,7 +152,8 @@ class WebServer {
 						"unsupported", result.unsupported()));
 				return;
 			}
-			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
+			case "/api/validate" -> validate(form);
+			case "/api/build" -> publisher.startBuild(store.load(form.get(CONFIG)),
 					// Directory names may contain commas, but not new lines
 					Arrays.asList(form.getOrDefault("projects", "").split("\n")), messages);
 			case "/api/publish" -> publisher.startPublish("true".equals(form.get("automatic")), messages);
@@ -172,6 +177,17 @@ class WebServer {
 		sendJson(exchange, Map.of());
 	}
 
+	private void validate(Map<String, String> form) throws IOException {
+		// Only the projects of a configuration can be validated
+		final Path dir = store.load(form.get(CONFIG)).projects().stream().filter(p -> p.toString().equals(form.get("id")))
+				.findAny().orElseThrow(() -> new UserException("error.noProject"));
+		if ("true".equals(form.get("validated"))) {
+			store.validations().validate(dir, form.get("fingerprint"));
+		} else {
+			store.validations().remove(dir);
+		}
+	}
+
 	private void save(Map<String, String> form) throws IOException {
 		final String previous = form.get("previousName");
 		// Keys that are not editable in the page are kept
@@ -192,6 +208,7 @@ class WebServer {
 		values.put(SelectionCriteria.BRANCHES_KEY, String.join(",", criteria.branches()));
 		values.put(SelectionCriteria.COMMITTED_KEY, String.valueOf(criteria.committed()));
 		values.put(SelectionCriteria.PUSHED_KEY, String.valueOf(criteria.pushed()));
+		values.put(SelectionCriteria.VALIDATED_KEY, String.valueOf(criteria.validated()));
 		return Map.of("name", config.name(), "title", config.title(), "values", values);
 	}
 
