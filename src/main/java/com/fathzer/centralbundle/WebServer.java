@@ -23,6 +23,8 @@ import com.sun.net.httpserver.HttpServer;
 class WebServer {
 	private static final String JSON = "application/json";
 	private static final String TEXT = "text/plain";
+	/** The parameter that names a configuration. */
+	private static final String CONFIG = "config";
 	private static final System.Logger LOGGER = System.getLogger(WebServer.class.getName());
 	/** A page that was silent longer than this is considered closed. */
 	static final Duration PAGE_TIMEOUT = Duration.ofMillis(2500);
@@ -126,7 +128,7 @@ class WebServer {
 						Map.of("settings", settings, "base.dir", query.getOrDefault("baseDir", "")));
 				sendJson(exchange, MavenSettings.serverIds(MavenSettings.file(config)));
 			}
-			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get("config")),
+			case "/api/projects" -> sendJson(exchange, publisher.describe(store.load(query.get(CONFIG)),
 					store.validations(), messages));
 			case "/api/state" -> {
 				lastPageRequest = System.nanoTime();
@@ -151,7 +153,7 @@ class WebServer {
 				return;
 			}
 			case "/api/validate" -> validate(form);
-			case "/api/build" -> publisher.startBuild(store.load(form.get("config")),
+			case "/api/build" -> publisher.startBuild(store.load(form.get(CONFIG)),
 					// Directory names may contain commas, but not new lines
 					Arrays.asList(form.getOrDefault("projects", "").split("\n")), messages);
 			case "/api/publish" -> publisher.startPublish("true".equals(form.get("automatic")), messages);
@@ -177,7 +179,7 @@ class WebServer {
 
 	private void validate(Map<String, String> form) throws IOException {
 		// Only the projects of a configuration can be validated
-		final Path dir = store.load(form.get("config")).projects().stream().filter(p -> p.toString().equals(form.get("id")))
+		final Path dir = store.load(form.get(CONFIG)).projects().stream().filter(p -> p.toString().equals(form.get("id")))
 				.findAny().orElseThrow(() -> new UserException("error.noProject"));
 		if ("true".equals(form.get("validated"))) {
 			store.validations().validate(dir, form.get("fingerprint"));
