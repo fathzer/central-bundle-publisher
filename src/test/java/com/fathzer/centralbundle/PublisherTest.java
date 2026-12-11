@@ -65,7 +65,7 @@ class PublisherTest {
 	}
 
 	@Test
-	void buildThenPublish() throws IOException, InterruptedException {
+	void buildThenPublish() throws IOException {
 		final Publisher publisher = new Publisher(dir.resolve("cache"));
 		publisher.startBuild(config(maven("""
 				for arg in "$@"; do
@@ -87,7 +87,7 @@ class PublisherTest {
 	}
 
 	@Test
-	void failedBuildIsReported() throws IOException, InterruptedException {
+	void failedBuildIsReported() throws IOException {
 		final Publisher publisher = new Publisher(dir.resolve("cache"));
 		publisher.startBuild(config(maven("exit 3\n")), projects(), messages);
 		final Map<String, Object> state = awaitEnd(publisher);
@@ -96,7 +96,7 @@ class PublisherTest {
 	}
 
 	@Test
-	void missingMavenIsReported() throws IOException, InterruptedException {
+	void missingMavenIsReported() throws IOException {
 		final Publisher publisher = new Publisher(dir.resolve("cache"));
 		publisher.startBuild(config(dir.resolve("missing").toString()), projects(), messages);
 		final Map<String, Object> state = awaitEnd(publisher);
