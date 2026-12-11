@@ -1,5 +1,12 @@
 # <img src="src/main/resources/com/fathzer/centralbundle/icon.svg" alt="" width="48" align="top"> central-bundle-publisher
 
+[![Build](https://github.com/fathzer/central-bundle-publisher/actions/workflows/build.yml/badge.svg)](https://github.com/fathzer/central-bundle-publisher/actions/workflows/build.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=fathzer_central-bundle-publisher&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=fathzer_central-bundle-publisher)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=fathzer_central-bundle-publisher&metric=coverage)](https://sonarcloud.io/summary/new_code?id=fathzer_central-bundle-publisher)
+[![Maven Central](https://img.shields.io/maven-central/v/com.fathzer/central-bundle-publisher)](https://central.sonatype.com/artifact/com.fathzer/central-bundle-publisher)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-blue)](#requirements)
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](https://www.gnu.org/licenses/agpl-3.0.html)
+
 **Many artifacts, one deployment.**
 
 Maven Central limits how many deployments you can make each month. If your library is split into several repositories,
