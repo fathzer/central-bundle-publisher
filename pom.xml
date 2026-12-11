@@ -15,6 +15,15 @@
 
 	<url>https://github.com/fathzer/central-bundle-publisher</url>
 
+	<!-- Replaces the license of the parent pom -->
+	<licenses>
+		<license>
+			<name>GNU Affero General Public License v3.0 or later</name>
+			<url>https://www.gnu.org/licenses/agpl-3.0.txt</url>
+			<distribution>repo</distribution>
+		</license>
+	</licenses>
+
 	<scm>
 		<url>https://github.com/fathzer/central-bundle-publisher.git</url>
 		<connection>https://github.com/fathzer/central-bundle-publisher.git</connection>
@@ -49,6 +58,19 @@
 
 	<build>
 		<finalName>${project.artifactId}</finalName>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<!-- The license has to be distributed with the application -->
+			<resource>
+				<directory>${project.basedir}</directory>
+				<targetPath>META-INF</targetPath>
+				<includes>
+					<include>LICENSE</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
