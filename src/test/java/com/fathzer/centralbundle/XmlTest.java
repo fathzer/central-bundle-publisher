@@ -42,8 +42,8 @@ class XmlTest {
 	void errorsAreNotPrinted() {
 		final PrintStream previous = System.err;
 		final ByteArrayOutputStream console = new ByteArrayOutputStream();
-		System.setErr(new PrintStream(console));
-		try {
+		try (PrintStream captured = new PrintStream(console)) {
+			System.setErr(captured);
 			final var in = new ByteArrayInputStream("<project>".getBytes(StandardCharsets.UTF_8));
 			assertThrows(UserException.class, () -> Xml.parse(in));
 		} finally {

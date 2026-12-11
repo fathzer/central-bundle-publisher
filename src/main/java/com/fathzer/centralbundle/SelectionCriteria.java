@@ -11,16 +11,16 @@ import java.util.List;
  * @param pushed true if everything must be pushed
  */
 record SelectionCriteria(List<String> branches, boolean committed, boolean pushed) {
-	static final String BRANCHES = "select.branches";
-	static final String COMMITTED = "select.committed";
-	static final String PUSHED = "select.pushed";
+	static final String BRANCHES_KEY = "select.branches";
+	static final String COMMITTED_KEY = "select.committed";
+	static final String PUSHED_KEY = "select.pushed";
 	static final String DEFAULT_BRANCHES = "main,master";
 
 	/** The criteria of a configuration. They are all enabled by default. */
 	static SelectionCriteria of(Config config) {
-		final List<String> branches = Arrays.stream(config.get(BRANCHES, DEFAULT_BRANCHES).split(","))
+		final List<String> branches = Arrays.stream(config.get(BRANCHES_KEY, DEFAULT_BRANCHES).split(","))
 				.map(String::trim).filter(b -> !b.isEmpty()).toList();
-		return new SelectionCriteria(branches, !"false".equals(config.get(COMMITTED)), !"false".equals(config.get(PUSHED)));
+		return new SelectionCriteria(branches, !"false".equals(config.get(COMMITTED_KEY)), !"false".equals(config.get(PUSHED_KEY)));
 	}
 
 	/** @return true if the project is known to be on a branch that is not accepted */

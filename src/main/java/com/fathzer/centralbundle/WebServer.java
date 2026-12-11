@@ -21,6 +21,8 @@ import com.sun.net.httpserver.HttpServer;
 /** The local web interface. */
 class WebServer {
 	private static final String JSON = "application/json";
+	private static final String TEXT = "text/plain";
+	private static final System.Logger LOGGER = System.getLogger(WebServer.class.getName());
 	/** A page that was silent longer than this is considered closed. */
 	static final Duration PAGE_TIMEOUT = Duration.ofMillis(2500);
 
@@ -70,41 +72,45 @@ class WebServer {
 			// The language of the page
 			final Messages messages = Messages.of(exchange.getRequestHeaders().getFirst("X-Lang"));
 			try {
-				final String path = exchange.getRequestURI().getPath();
-				final Map<String, String> query = parseForm(exchange.getRequestURI().getRawQuery());
-				// Checking the host protects against DNS rebinding, the token against other web pages
-				final String host = exchange.getRequestHeaders().getFirst("Host");
-				if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) {
-					send(exchange, 403, "text/plain", "Forbidden");
-					return;
-				}
-				final boolean get = "GET".equals(exchange.getRequestMethod());
-				// The page and its texts contain nothing private, they are needed to explain that the token is missing
-				if (get && path.equals("/")) {
-					send(exchange, 200, "text/html", page());
-				} else if (get && path.equals("/api/messages")) {
-					sendJson(exchange, messages.all());
-				} else if (!token.equals(exchange.getRequestHeaders().getFirst("X-Token"))) {
-					send(exchange, 403, "text/plain", messages.get("ui.forbidden"));
-				} else if ("GET".equals(exchange.getRequestMethod())) {
-					get(exchange, path, query, messages);
-				} else if ("POST".equals(exchange.getRequestMethod())) {
-					post(exchange, path, parseForm(new String(exchange.getRequestBody().readNBytes(65536), StandardCharsets.UTF_8)),
-							messages);
-				} else {
-					send(exchange, 405, "text/plain", "Method not allowed");
-				}
+				route(exchange, messages);
 			} catch (UserException e) {
-				send(exchange, 409, "text/plain", e.getMessage(messages));
+				send(exchange, 409, TEXT, e.getMessage(messages));
 			} catch (IllegalStateException | IllegalArgumentException e) {
-				send(exchange, 409, "text/plain", e.getMessage());
+				send(exchange, 409, TEXT, e.getMessage());
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				send(exchange, 500, "text/plain", "Interrupted");
+				send(exchange, 500, TEXT, "Interrupted");
 			} catch (IOException | RuntimeException e) {
-				e.printStackTrace();
-				send(exchange, 500, "text/plain", e.getMessage() == null ? e.toString() : e.getMessage());
+				LOGGER.log(System.Logger.Level.ERROR, "A request failed", e);
+				send(exchange, 500, TEXT, e.getMessage() == null ? e.toString() : e.getMessage());
 			}
+		}
+	}
+
+	private void route(HttpExchange exchange, Messages messages) throws IOException, InterruptedException {
+		final String path = exchange.getRequestURI().getPath();
+		final Map<String, String> query = parseForm(exchange.getRequestURI().getRawQuery());
+		// Checking the host protects against DNS rebinding, the token against other web pages
+		final String host = exchange.getRequestHeaders().getFirst("Host");
+		if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) {
+			send(exchange, 403, TEXT, "Forbidden");
+			return;
+		}
+		final boolean get = "GET".equals(exchange.getRequestMethod());
+		// The page and its texts contain nothing private, they are needed to explain that the token is missing
+		if (get && path.equals("/")) {
+			send(exchange, 200, "text/html", page());
+		} else if (get && path.equals("/api/messages")) {
+			sendJson(exchange, messages.all());
+		} else if (!token.equals(exchange.getRequestHeaders().getFirst("X-Token"))) {
+			send(exchange, 403, TEXT, messages.get("ui.forbidden"));
+		} else if (get) {
+			get(exchange, path, query, messages);
+		} else if ("POST".equals(exchange.getRequestMethod())) {
+			post(exchange, path, parseForm(new String(exchange.getRequestBody().readNBytes(65536), StandardCharsets.UTF_8)),
+					messages);
+		} else {
+			send(exchange, 405, TEXT, "Method not allowed");
 		}
 	}
 
@@ -127,7 +133,7 @@ class WebServer {
 				state.put("page", Integer.toHexString(page().hashCode()));
 				sendJson(exchange, state);
 			}
-			default -> send(exchange, 404, "text/plain", "Not found");
+			default -> send(exchange, 404, TEXT, "Not found");
 		}
 	}
 
@@ -159,7 +165,7 @@ class WebServer {
 				System.exit(0);
 			}
 			default -> {
-				send(exchange, 404, "text/plain", "Not found");
+				send(exchange, 404, TEXT, "Not found");
 				return;
 			}
 		}
@@ -183,9 +189,9 @@ class WebServer {
 		Config.EDITABLE.forEach(key -> values.put(key, config.get(key, "")));
 		// The effective criteria, including the default ones
 		final SelectionCriteria criteria = SelectionCriteria.of(config);
-		values.put(SelectionCriteria.BRANCHES, String.join(",", criteria.branches()));
-		values.put(SelectionCriteria.COMMITTED, String.valueOf(criteria.committed()));
-		values.put(SelectionCriteria.PUSHED, String.valueOf(criteria.pushed()));
+		values.put(SelectionCriteria.BRANCHES_KEY, String.join(",", criteria.branches()));
+		values.put(SelectionCriteria.COMMITTED_KEY, String.valueOf(criteria.committed()));
+		values.put(SelectionCriteria.PUSHED_KEY, String.valueOf(criteria.pushed()));
 		return Map.of("name", config.name(), "title", config.title(), "values", values);
 	}
 

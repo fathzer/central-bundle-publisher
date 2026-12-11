@@ -41,37 +41,66 @@ final class Detector {
 		final List<String> groups = split(config.get(GROUPS, ""));
 		final List<Pattern> include = patterns(config.get(INCLUDE, ""));
 		final List<Pattern> exclude = patterns(config.get(EXCLUDE, ""));
+		final Filters filters = new Filters(groups, include, exclude);
 		// The directories and artifacts already listed
 		final Set<Path> listed = new HashSet<>(config.projects());
-		final Map<String, List<String>> found = new LinkedHashMap<>();
+		final Map<String, List<String>> found = readListed(listed);
+		final Set<String> listedKeys = new HashSet<>(found.keySet());
+		final List<String> unsupported = new ArrayList<>();
+		for (Path dir : projectDirectories(base)) {
+			final String name = dir.getFileName().toString();
+			if (!listed.contains(dir.normalize()) && !filters.excludes(name)) {
+				examine(dir, name, filters, found, unsupported);
+			}
+		}
+		return toResult(found, listedKeys, unsupported);
+	}
+
+	private record Filters(List<String> groups, List<Pattern> include, List<Pattern> exclude) {
+		boolean excludes(String name) {
+			// Commas separate the projects in the configuration
+			return name.startsWith(".") || name.contains(",") || matches(exclude, name);
+		}
+
+		boolean includes(String name) {
+			return include.isEmpty() || matches(include, name);
+		}
+
+		boolean accepts(Project p, String name) {
+			return inGroups(p, groups) && !matches(exclude, p.artifactId()) && (includes(name) || matches(include, p.artifactId()));
+		}
+	}
+
+	/** @return the directories of the listed projects, by artifact */
+	private static Map<String, List<String>> readListed(Set<Path> listed) {
+		final Map<String, List<String>> result = new LinkedHashMap<>();
 		for (Path dir : listed) {
 			final Project p = read(dir);
 			if (p != null) {
-				found.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(dir.toString());
+				result.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(dir.toString());
 			}
 		}
-		final Set<String> listedKeys = new HashSet<>(found.keySet());
-		final List<String> unsupported = new ArrayList<>();
-		final List<Path> directories;
+		return result;
+	}
+
+	private static List<Path> projectDirectories(Path base) throws IOException {
 		try (Stream<Path> stream = Files.list(base)) {
-			directories = stream.filter(dir -> Files.isRegularFile(dir.resolve("pom.xml"))).sorted().toList();
+			return stream.filter(dir -> Files.isRegularFile(dir.resolve("pom.xml"))).sorted().toList();
 		}
-		for (Path dir : directories) {
-			final String name = dir.getFileName().toString();
-			// Commas separate the projects in the configuration
-			if (name.startsWith(".") || name.contains(",") || listed.contains(dir.normalize()) || matches(exclude, name)) {
-				continue;
+	}
+
+	private static void examine(Path dir, String name, Filters filters, Map<String, List<String>> found, List<String> unsupported) {
+		final Project p = read(dir);
+		if (p == null) {
+			if (filters.includes(name)) {
+				unsupported.add(name);
 			}
-			final Project p = read(dir);
-			if (p == null) {
-				if (include.isEmpty() || matches(include, name)) {
-					unsupported.add(name);
-				}
-			} else if (inGroups(p, groups) && !matches(exclude, p.artifactId())
-					&& (include.isEmpty() || matches(include, name) || matches(include, p.artifactId()))) {
-				found.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(name);
-			}
+		} else if (filters.accepts(p, name)) {
+			found.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(name);
 		}
+	}
+
+	private static Result toResult(Map<String, List<String>> found, Set<String> listedKeys, List<String> unsupported) {
 		final List<String> added = new ArrayList<>();
 		final Map<String, List<String>> duplicates = new LinkedHashMap<>();
 		found.forEach((key, dirs) -> {

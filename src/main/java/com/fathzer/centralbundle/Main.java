@@ -8,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 
 /** Starts the local web server, or finds the running one, and shows it in the browser. */
@@ -23,25 +25,44 @@ public final class Main {
 
 	private Main() {}
 
-	public static void main(String[] args) throws IOException, InterruptedException {
-		Integer port = null;
-		boolean browser = true;
-		boolean newToken = false;
-		Path imported = null;
-		for (int i = 0; i < args.length; i++) {
-			if ("--no-browser".equals(args[i])) {
-				browser = false;
-			} else if ("--new-token".equals(args[i])) {
-				newToken = true;
-			} else if ("--port".equals(args[i]) && i + 1 < args.length) {
-				port = Integer.valueOf(args[++i]);
-			} else if ("--import".equals(args[i]) && i + 1 < args.length) {
-				imported = Path.of(args[++i]);
-			} else {
-				System.err.println(USAGE);
-				System.exit(2);
+	/** The command line options. The port and the imported file are null when they are not set. */
+	record Options(Integer port, boolean browser, boolean newToken, Path imported) {
+		/** @return the options, empty if an argument is unknown or lacks its value */
+		static Optional<Options> parse(String... args) {
+			Integer port = null;
+			boolean browser = true;
+			boolean newToken = false;
+			Path imported = null;
+			final Iterator<String> remaining = List.of(args).iterator();
+			while (remaining.hasNext()) {
+				final String arg = remaining.next();
+				if ("--no-browser".equals(arg)) {
+					browser = false;
+				} else if ("--new-token".equals(arg)) {
+					newToken = true;
+				} else if ("--port".equals(arg) && remaining.hasNext()) {
+					port = Integer.valueOf(remaining.next());
+				} else if ("--import".equals(arg) && remaining.hasNext()) {
+					imported = Path.of(remaining.next());
+				} else {
+					return Optional.empty();
+				}
 			}
+			return Optional.of(new Options(port, browser, newToken, imported));
 		}
+	}
+
+	public static void main(String[] args) throws IOException, InterruptedException {
+		final Optional<Options> parsed = Options.parse(args);
+		if (parsed.isEmpty()) {
+			System.err.println(USAGE);
+			System.exit(2);
+		}
+		final Options options = parsed.get();
+		final Integer port = options.port();
+		final boolean browser = options.browser();
+		final boolean newToken = options.newToken();
+		final Path imported = options.imported();
 		final UserDirectories directories = UserDirectories.ofCurrentUser();
 		final ConfigStore store = new ConfigStore(directories.config());
 		if (imported != null) {
@@ -138,6 +159,8 @@ public final class Main {
 		return response.statusCode() == 200 && response.body().contains("true");
 	}
 
+	// Choix délibéré : l'ouvreur de navigateur est cherché dans le PATH, un chemin absolu ne serait pas portable.
+	@SuppressWarnings("java:S4036")
 	private static void open(String url) {
 		final String os = System.getProperty("os.name").toLowerCase();
 		final ProcessBuilder command;

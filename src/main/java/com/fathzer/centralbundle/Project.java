@@ -17,6 +17,9 @@ import org.w3c.dom.Element;
 record Project(String id, Path dir, String groupId, String artifactId, String version, List<Dependency> dependencies) {
 	record Dependency(String key, boolean test) {}
 
+	private static final String GROUP_ID = "groupId";
+	private static final String ARTIFACT_ID = "artifactId";
+
 	String key() {
 		return groupId + ":" + artifactId;
 	}
@@ -33,25 +36,25 @@ record Project(String id, Path dir, String groupId, String artifactId, String ve
 	static Project read(Path dir) throws IOException {
 		final Element root = Xml.parse(dir.resolve("pom.xml"));
 		final Element parent = Xml.child(root, "parent");
-		String groupId = Xml.text(root, "groupId");
+		String groupId = Xml.text(root, GROUP_ID);
 		if (groupId == null && parent != null) {
-			groupId = Xml.text(parent, "groupId");
+			groupId = Xml.text(parent, GROUP_ID);
 		}
-		final String artifactId = Xml.text(root, "artifactId");
+		final String artifactId = Xml.text(root, ARTIFACT_ID);
 		final String version = Xml.text(root, "version");
 		if (groupId == null || artifactId == null || version == null || version.contains("$")) {
 			throw new UserException("error.pom", dir.resolve("pom.xml"));
 		}
 		final List<Dependency> dependencies = new ArrayList<>();
 		if (parent != null) {
-			dependencies.add(new Dependency(Xml.text(parent, "groupId") + ":" + Xml.text(parent, "artifactId"), false));
+			dependencies.add(new Dependency(Xml.text(parent, GROUP_ID) + ":" + Xml.text(parent, ARTIFACT_ID), false));
 		}
 		for (Element d : Xml.children(Xml.child(root, "dependencies"), "dependency")) {
-			String group = Xml.text(d, "groupId");
+			String group = Xml.text(d, GROUP_ID);
 			if ("${project.groupId}".equals(group)) {
 				group = groupId;
 			}
-			dependencies.add(new Dependency(group + ":" + Xml.text(d, "artifactId"), "test".equals(Xml.text(d, "scope"))));
+			dependencies.add(new Dependency(group + ":" + Xml.text(d, ARTIFACT_ID), "test".equals(Xml.text(d, "scope"))));
 		}
 		return new Project(dir.getFileName().toString(), dir, groupId, artifactId, version, dependencies);
 	}

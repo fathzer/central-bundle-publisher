@@ -33,7 +33,8 @@ class ConfigTest {
 		// Blank values are removed, except the list of branches
 		assertEquals(Map.of("title", "Été", "select.branches", ""), store.load("first").values());
 		store.save(new Config("other", Map.of()), null);
-		assertThrows(UserException.class, () -> store.save(new Config("other", Map.of()), "first"));
+		final Config other = new Config("other", Map.of());
+		assertThrows(UserException.class, () -> store.save(other, "first"));
 		store.save(new Config("second", store.load("first").values()), "first");
 		assertEquals(List.of("other", "second"), store.names());
 		store.delete("other");

@@ -8,6 +8,8 @@ import java.util.Base64;
 
 /** The token that gives access to the local server. It is kept between launches, so that the pages stay valid. */
 final class AccessToken {
+	private static final SecureRandom RANDOM = new SecureRandom();
+
 	private AccessToken() {}
 
 	/** Gets the token of the user.
@@ -24,7 +26,7 @@ final class AccessToken {
 			}
 		}
 		final byte[] random = new byte[24];
-		new SecureRandom().nextBytes(random);
+		RANDOM.nextBytes(random);
 		final String result = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
 		PrivateFiles.write(file, result);
 		return result;
