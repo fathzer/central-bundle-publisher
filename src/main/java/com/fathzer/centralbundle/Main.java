@@ -109,7 +109,7 @@ public final class Main {
 		}
 	}
 
-	private static void reopen(SingleInstance instance, boolean browser) throws IOException, InterruptedException {
+	static void reopen(SingleInstance instance, boolean browser) throws IOException, InterruptedException {
 		final Optional<String> url = instance.runningUrl(Duration.ofSeconds(5));
 		if (url.isEmpty()) {
 			Console.err("The application is already running, but its URL is not available.");
@@ -121,11 +121,11 @@ public final class Main {
 		}
 	}
 
-	private interface PageDetector {
+	interface PageDetector {
 		boolean isPageOpen() throws IOException, InterruptedException;
 	}
 
-	private static void openUnlessAlreadyOpen(String url, PageDetector detector) throws InterruptedException {
+	static void openUnlessAlreadyOpen(String url, PageDetector detector) throws InterruptedException {
 		boolean open;
 		try {
 			open = detector.isPageOpen();

@@ -116,6 +116,20 @@ class WebServerTest {
 	}
 
 	@Test
+	void failuresAreReported() throws IOException, InterruptedException {
+		final WebServer server = new WebServer(new ConfigStore(dir), new Publisher(dir), "secret");
+		server.start(0);
+		try {
+			// An argument that can't be decoded
+			assertEquals(409, post(server, "api/config/save", "name=%zz").statusCode());
+			// A settings file that can't be read: it is a directory
+			assertEquals(500, get(server, "api/servers?settings=" + encode(dir), "secret").statusCode());
+		} finally {
+			server.stop();
+		}
+	}
+
+	@Test
 	void tokenIsKeptUntilRenewed() throws IOException {
 		final String token = AccessToken.get(dir, false);
 		assertEquals(token, AccessToken.get(dir, false));
