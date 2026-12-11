@@ -1,5 +1,6 @@
 package com.fathzer.centralbundle;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -72,14 +74,14 @@ class PublisherTest {
 				mkdir -p "$target"
 				touch "$target/lib-1.pom" "$target/lib-1.pom.asc"
 				""")), projects(), messages);
-		final Map<String, Object> built = await(publisher);
+		final Map<String, Object> built = awaitEnd(publisher);
 		assertEquals(List.of("lib 1"), built.get("ready"), built.get("log").toString());
 		try (ZipFile bundle = new ZipFile(built.get("bundle").toString())) {
 			assertEquals(2, bundle.size());
 		}
 
 		publisher.startPublish(false, messages);
-		final Map<String, Object> published = await(publisher);
+		final Map<String, Object> published = awaitEnd(publisher);
 		assertEquals("deployment-1", published.get("deploymentId"), published.get("log").toString());
 		assertTrue(requests.contains("POST /api/v1/publisher/upload"), requests.toString());
 	}
@@ -88,7 +90,7 @@ class PublisherTest {
 	void failedBuildIsReported() throws IOException, InterruptedException {
 		final Publisher publisher = new Publisher(dir.resolve("cache"));
 		publisher.startBuild(config(maven("exit 3\n")), projects(), messages);
-		final Map<String, Object> state = await(publisher);
+		final Map<String, Object> state = awaitEnd(publisher);
 		assertEquals(List.of(), state.get("ready"));
 		assertTrue(state.get("log").toString().contains(messages.get("error.build", "lib", 3)), state.get("log").toString());
 	}
@@ -97,7 +99,7 @@ class PublisherTest {
 	void missingMavenIsReported() throws IOException, InterruptedException {
 		final Publisher publisher = new Publisher(dir.resolve("cache"));
 		publisher.startBuild(config(dir.resolve("missing").toString()), projects(), messages);
-		final Map<String, Object> state = await(publisher);
+		final Map<String, Object> state = awaitEnd(publisher);
 		assertEquals(List.of(), state.get("ready"));
 		assertTrue(state.get("log").toString().contains("ERROR: "), state.get("log").toString());
 	}
@@ -118,11 +120,8 @@ class PublisherTest {
 		return new ArrayList<>(List.of(dir.resolve("lib").toString()));
 	}
 
-	private static Map<String, Object> await(Publisher publisher) throws InterruptedException {
-		final long end = System.nanoTime() + 30_000_000_000L;
-		while (publisher.isBusy() && System.nanoTime() < end) {
-			Thread.sleep(20);
-		}
+	private static Map<String, Object> awaitEnd(Publisher publisher) {
+		await().atMost(Duration.ofSeconds(30)).until(() -> !publisher.isBusy());
 		return publisher.state();
 	}
 }
