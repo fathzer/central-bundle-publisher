@@ -55,7 +55,7 @@ public final class Main {
 	public static void main(String[] args) throws IOException, InterruptedException {
 		final Optional<Options> parsed = Options.parse(args);
 		if (parsed.isEmpty()) {
-			System.err.println(USAGE);
+			Console.err(USAGE);
 			System.exit(2);
 		}
 		final Options options = parsed.get();
@@ -67,15 +67,15 @@ public final class Main {
 		final ConfigStore store = new ConfigStore(directories.config());
 		if (imported != null) {
 			try {
-				System.out.println("Imported configuration: " + store.importFile(imported));
+				Console.out("Imported configuration: " + store.importFile(imported));
 			} catch (UserException e) {
-				System.out.println(e.getMessage());
+				Console.out(e.getMessage());
 			}
 		}
 		final SingleInstance instance = new SingleInstance(directories.cache());
 		if (!instance.isFirst()) {
 			if (newToken) {
-				System.out.println("--new-token is ignored: quit the running application first.");
+				Console.out("--new-token is ignored: quit the running application first.");
 			}
 			reopen(instance, browser);
 			instance.close();
@@ -86,7 +86,7 @@ public final class Main {
 			try {
 				instance.close();
 			} catch (IOException e) {
-				e.printStackTrace();
+				Console.errOnShutdown(e);
 			}
 		}));
 		final String token = AccessToken.get(directories.config(), newToken);
@@ -98,12 +98,12 @@ public final class Main {
 				throw e;
 			}
 			server.start(0);
-			System.out.println("The port " + DEFAULT_PORT + " is busy: your bookmarks won't work this time.");
+			Console.out("The port " + DEFAULT_PORT + " is busy: your bookmarks won't work this time.");
 		}
 		instance.publish(server.url());
-		System.out.println("Open " + server.url());
-		System.out.println("Once opened in a browser, " + server.address() + " is enough.");
-		System.out.println("Press Ctrl+C or use the Quit button to stop.");
+		Console.out("Open " + server.url());
+		Console.out("Once opened in a browser, " + server.address() + " is enough.");
+		Console.out("Press Ctrl+C or use the Quit button to stop.");
 		if (browser) {
 			openUnlessAlreadyOpen(server.url(), () -> waitForPage(server));
 		}
@@ -112,10 +112,10 @@ public final class Main {
 	private static void reopen(SingleInstance instance, boolean browser) throws IOException, InterruptedException {
 		final Optional<String> url = instance.runningUrl(Duration.ofSeconds(5));
 		if (url.isEmpty()) {
-			System.err.println("The application is already running, but its URL is not available.");
+			Console.err("The application is already running, but its URL is not available.");
 			System.exit(1);
 		}
-		System.out.println("The application is already running: " + url.get());
+		Console.out("The application is already running: " + url.get());
 		if (browser) {
 			openUnlessAlreadyOpen(url.get(), () -> hasActivePage(URI.create(url.get())));
 		}
@@ -133,7 +133,7 @@ public final class Main {
 			open = false;
 		}
 		if (open) {
-			System.out.println("A page is already open in a browser.");
+			Console.out("A page is already open in a browser.");
 		} else {
 			open(url);
 		}
@@ -172,7 +172,7 @@ public final class Main {
 		try {
 			command.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
 		} catch (IOException e) {
-			System.out.println("Can't open the browser, please open the URL yourself.");
+			Console.out("Can't open the browser, please open the URL yourself.");
 		}
 	}
 }

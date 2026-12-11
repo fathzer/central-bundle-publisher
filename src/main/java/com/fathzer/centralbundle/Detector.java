@@ -67,7 +67,15 @@ final class Detector {
 		}
 
 		boolean accepts(Project p, String name) {
-			return inGroups(p, groups) && !matches(exclude, p.artifactId()) && (includes(name) || matches(include, p.artifactId()));
+			return inGroups(p) && !matches(exclude, p.artifactId()) && (includes(name) || matches(include, p.artifactId()));
+		}
+
+		private boolean inGroups(Project p) {
+			return groups.isEmpty() || groups.stream().anyMatch(g -> p.groupId().equals(g) || p.groupId().startsWith(g + "."));
+		}
+
+		private static boolean matches(List<Pattern> patterns, String value) {
+			return patterns.stream().anyMatch(p -> p.matcher(value).matches());
 		}
 	}
 
@@ -125,10 +133,6 @@ final class Detector {
 		}
 	}
 
-	private static boolean inGroups(Project p, List<String> groups) {
-		return groups.isEmpty() || groups.stream().anyMatch(g -> p.groupId().equals(g) || p.groupId().startsWith(g + "."));
-	}
-
 	private static List<String> split(String list) {
 		return Arrays.stream(list.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
 	}
@@ -141,9 +145,5 @@ final class Detector {
 			}
 			return c == '?' ? "." : Pattern.quote(Character.toString(c));
 		}).collect(Collectors.joining()), Pattern.CASE_INSENSITIVE)).toList();
-	}
-
-	private static boolean matches(List<Pattern> patterns, String value) {
-		return patterns.stream().anyMatch(p -> p.matcher(value).matches());
 	}
 }
